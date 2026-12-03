@@ -37,7 +37,7 @@ def warm():
 def health():return {'ok':True}
 
 GKEY=os.environ.get('GEMINI_KEY','')
-GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
+GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-lite-latest','gemini-flash-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
 PROMPT=("""You translate French driving theory exam (code de la route) texts into Georgian, in the style of the official Georgian driving licence tests.
 The input is a JSON array of objects {"k":"q"|"a","t":"French text"}. "q" = a question or sub-question, "a" = an answer option. Items appear in exam order, so an answer belongs to the question before it; keep answers of one question grammatically parallel.
 Rules:
@@ -50,19 +50,19 @@ Return ONLY a JSON array of Georgian strings, same length and same order as the 
 INPUT:
 """)
 def gcall(items):
-    err='';body=json.dumps({'contents':[{'parts':[{'text':PROMPT+json.dumps(items,ensure_ascii=False)}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0.2}}).encode()
+    err='';errs=[];body=json.dumps({'contents':[{'parts':[{'text':PROMPT+json.dumps(items,ensure_ascii=False)}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0.2}}).encode()
     for m in GMODELS:
         rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
         try:
-            r=json.loads(urllib.request.urlopen(rq,timeout=60).read())
+            r=json.loads(urllib.request.urlopen(rq,timeout=25).read())
             tx=r['candidates'][0]['content']['parts'][0]['text'];out=json.loads(tx)
             if isinstance(out,list) and len(out)==len(items):return [str(x) for x in out]
             err='bad shape'
         except urllib.error.HTTPError as e:
-            err='%s %s'%(e.code,e.read()[:200])
+            err='%s %s'%(e.code,e.read()[:160].decode('utf8','ignore'));errs.append(m+': '+err)
             if e.code in (429,401,403):break
-        except Exception as e:err=str(e)[:200]
-    raise HTTPException(502,'gemini: '+err)
+        except Exception as e:err=str(e)[:200];errs.append(m+': '+err)
+    raise HTTPException(502,'gemini: '+' | '.join(errs or [err])[:500])
 @app.post('/translate')
 async def translate(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')

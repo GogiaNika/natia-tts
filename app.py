@@ -54,7 +54,8 @@ INPUT:
 """)
 def gcall(items):
     err='';errs=[];body=json.dumps({'contents':[{'parts':[{'text':PROMPT+json.dumps(items,ensure_ascii=False)}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0.5}}).encode()
-    for m in GMODELS:
+    import time
+    for m in GMODELS+GMODELS[:2]:
         rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
         try:
             r=json.loads(urllib.request.urlopen(rq,timeout=55).read())
@@ -63,7 +64,8 @@ def gcall(items):
             err='bad shape'
         except urllib.error.HTTPError as e:
             err='%s %s'%(e.code,e.read()[:160].decode('utf8','ignore'));errs.append(m+': '+err)
-            if e.code in (429,401,403):break
+            if e.code in (401,403):break
+            if e.code in (429,503):time.sleep(3)
         except Exception as e:err=str(e)[:200];errs.append(m+': '+err)
     raise HTTPException(502,'gemini: '+' | '.join(errs or [err])[:500])
 @app.post('/translate')

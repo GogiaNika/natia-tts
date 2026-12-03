@@ -79,6 +79,34 @@ async def translate(req:Request):
     it=[{'k':('q' if isinstance(x,dict) and x.get('k')=='q' else 'a'),'t':(x.get('t') if isinstance(x,dict) else x)} for x in it]
     if any((not isinstance(x['t'],str)) or len(x['t'])>800 for x in it):raise HTTPException(400,'bad items')
     V=await asyncio.to_thread(gcall,it);return {'items':[v[0] for v in V],'alts':V}
+OCRP="""This is a screenshot or photo of a French driving theory exam (code de la route) question, for example from an app. Extract ONLY the exam text exactly as written, with the original French spelling and accents; ignore buttons, timers, progress bars, ads, explanations and any other interface text. Return JSON: {"q": "the question text (if the question has a heading ending with a colon keep it)", "a": ["answer A text", "answer B text", ...], "ok": [indexes of answers that are visibly marked as correct, or [] if none is marked], "unsure": ["any part you could not read with confidence"]}. Do not include the letters A/B/C/D in the answer texts. Do not translate, do not add or invent anything, do not answer the question yourself. If a part is unreadable, leave it empty and list it in "unsure"."""
+def gocr(b64,mime):
+    import time
+    body=json.dumps({'contents':[{'parts':[{'text':OCRP},{'inline_data':{'mime_type':mime,'data':b64}}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0}}).encode()
+    errs=[]
+    for m in GMODELS+GMODELS[:1]:
+        rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+        try:
+            r=json.loads(urllib.request.urlopen(rq,timeout=55).read())
+            o=json.loads(r['candidates'][0]['content']['parts'][0]['text'])
+            if isinstance(o,list) and o:o=o[0]
+            if isinstance(o,dict):
+                a=[str(x) for x in (o.get('a') or [])][:4]
+                return {'q':str(o.get('q') or ''),'a':a,'ok':[i for i in (o.get('ok') or []) if isinstance(i,int)],'unsure':[str(x) for x in (o.get('unsure') or [])]}
+            errs.append(m+': bad shape')
+        except urllib.error.HTTPError as e:
+            errs.append('%s: %s %s'%(m,e.code,e.read()[:120].decode('utf8','ignore')))
+            if e.code in (401,403):break
+            if e.code in (429,503):time.sleep(3)
+        except Exception as e:errs.append(m+': '+str(e)[:120])
+    raise HTTPException(502,'gemini: '+' | '.join(errs)[:500])
+@app.post('/ocr')
+async def ocr(req:Request):
+    if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
+    if not GKEY:raise HTTPException(503,'GEMINI_KEY not set')
+    b=await req.json();d=b.get('img') or ''
+    if not isinstance(d,str) or len(d)<100 or len(d)>6_000_000:raise HTTPException(400,'bad image')
+    return await asyncio.to_thread(gocr,d,'image/jpeg')
 @app.post('/tts')
 async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')

@@ -1,4 +1,4 @@
-import os,subprocess,tempfile,hashlib,threading,json
+import os,subprocess,tempfile,hashlib,threading,json,asyncio,urllib.request,urllib.error
 import numpy as np
 from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import Response,JSONResponse
@@ -35,6 +35,43 @@ def warm():
     threading.Thread(target=get_tts,args=('ka',),daemon=True).start()
 @app.get('/health')
 def health():return {'ok':True}
+
+GKEY=os.environ.get('GEMINI_KEY','')
+GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
+PROMPT=("""You translate French driving theory exam (code de la route) texts into Georgian, in the style of the official Georgian driving licence tests.
+The input is a JSON array of objects {"k":"q"|"a","t":"French text"}. "q" = a question or sub-question, "a" = an answer option. Items appear in exam order, so an answer belongs to the question before it; keep answers of one question grammatically parallel.
+Rules:
+1. Hybrid style: keep the French exam structure and first person (e.g. ვმოძრაობ, ვუთმობ, ვრთავ, სიჩქარეს ვამცირებ) and short answers, but use the exact terms of the Georgian law on road traffic. Write fluent natural Georgian that keeps the exact meaning of the French; do not add or drop ideas.
+2. Lights: feux de position = საგაბარიტო სინათლეები; feux de croisement = ახლო განათების ფარები; feux de route = შორი განათების ფარები; feux diurnes = დღის სავალი სინათლეები; feux de brouillard avant = წინა ნისლსაწინააღმდეგო ფარები; feu(x) de brouillard arrière = უკანა ნისლსაწინააღმდეგო ფარანი; feux de détresse = საავარიო შუქსიგნალიზაცია; clignotants = მოხვევის მაჩვენებლები; feux de stop = სდექ-სიგნალები; feu de recul = უკუსვლის ფარანი.
+3. Pedals: use სატერფული, never პედალი: აქსელერატორის სატერფული, მუხრუჭის სატერფული, გადაბმულობის სატერფული.
+4. Other required terms: მოძრაობის ზოლი (not რიგი); სატრანსპორტო საშუალება; უკანა ხედვის გარე სარკეები; საგზაო-სატრანსპორტო შემთხვევა; დგომა (not პარკირება); გზის სავალი ნაწილის ფარგლებს გარეთ; შლაგბაუმიანი / უშლაგბაუმო; შემიძლია ვიმოძრაო არაუმეტეს; გავლის უპირატესობა მაქვს; მარჯვენა მოძრაობის ზოლში გადავდივარ (se rabattre).
+5. Format: every "q" item ends with a colon (:). Every "a" item starts independently, without the conjunctions ან or რომ, and has one consistent grammatical case and tense with the other answers of its question. Answers like OUI/NON become დიახ/არა.
+Return ONLY a JSON array of Georgian strings, same length and same order as the input.
+INPUT:
+""")
+def gcall(items):
+    err='';body=json.dumps({'contents':[{'parts':[{'text':PROMPT+json.dumps(items,ensure_ascii=False)}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0.2}}).encode()
+    for m in GMODELS:
+        rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+        try:
+            r=json.loads(urllib.request.urlopen(rq,timeout=60).read())
+            tx=r['candidates'][0]['content']['parts'][0]['text'];out=json.loads(tx)
+            if isinstance(out,list) and len(out)==len(items):return [str(x) for x in out]
+            err='bad shape'
+        except urllib.error.HTTPError as e:
+            err='%s %s'%(e.code,e.read()[:200])
+            if e.code in (429,401,403):break
+        except Exception as e:err=str(e)[:200]
+    raise HTTPException(502,'gemini: '+err)
+@app.post('/translate')
+async def translate(req:Request):
+    if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
+    if not GKEY:raise HTTPException(503,'GEMINI_KEY not set')
+    b=await req.json();it=b.get('items')
+    if not isinstance(it,list) or not it or len(it)>60:raise HTTPException(400,'bad items')
+    it=[{'k':('q' if isinstance(x,dict) and x.get('k')=='q' else 'a'),'t':(x.get('t') if isinstance(x,dict) else x)} for x in it]
+    if any((not isinstance(x['t'],str)) or len(x['t'])>800 for x in it):raise HTTPException(400,'bad items')
+    return {'items':await asyncio.to_thread(gcall,it)}
 @app.post('/tts')
 async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')

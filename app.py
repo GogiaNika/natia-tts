@@ -37,7 +37,7 @@ def warm():
 def health():return {'ok':True}
 
 GKEY=os.environ.get('GEMINI_KEY','')
-GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-lite-latest','gemini-flash-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
+GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
 PROMPT=("""You translate French driving theory exam (code de la route) texts into Georgian, in the style of the official Georgian driving licence tests.
 The input is a JSON array of objects {"k":"q"|"a","t":"French text"}. "q" = a question or sub-question, "a" = an answer option. Items appear in exam order, so an answer belongs to the question before it; keep answers of one question grammatically parallel.
 Rules:
@@ -46,7 +46,7 @@ Rules:
 3. Pedals: use სატერფული, never პედალი: აქსელერატორის სატერფული, მუხრუჭის სატერფული, გადაბმულობის სატერფული.
 4. Other required terms: მოძრაობის ზოლი (not რიგი); სატრანსპორტო საშუალება; უკანა ხედვის გარე სარკეები; საგზაო-სატრანსპორტო შემთხვევა; დგომა (not პარკირება); გზის სავალი ნაწილის ფარგლებს გარეთ; შლაგბაუმიანი / უშლაგბაუმო; შემიძლია ვიმოძრაო არაუმეტეს; გავლის უპირატესობა მაქვს; მარჯვენა მოძრაობის ზოლში გადავდივარ (se rabattre).
 5. Format: every "q" item ends with a colon (:). Every "a" item starts independently, without the conjunctions ან or რომ, and has one consistent grammatical case and tense with the other answers of its question. Answers like OUI/NON become დიახ/არა.
-Return ONLY a JSON array of Georgian strings, same length and same order as the input.
+Examples of the exact style wanted (written by the author, imitate them):\nQ: Je dois habiter dans cette ville pour pouvoir utiliser un vélo: => ველოსიპედის გამოსაყენებლად ამ ქალაქის მცხოვრები უნდა ვიყო:\nQ: En réduisant mon utilisation de la voiture en ville: => ქალაქში ავტომობილით გადაადგილების სიხშირის შემცირებით:\nQ: Pour les déplacements urbains de courte distance, je privilégie: => ქალაქში მოკლე მანძილზე გადაადგილებისთვის უპირატესობას ვანიჭებ:\nQ: Je profite de cette borne pour attacher mon vélo personnel: => ჩემს პირად ველოსიპედს ამ სპეციალურ სადგამზე ვამაგრებ:\nQ: Je peux perdre des points en commettant une infraction: => საგზაო წესების დარღვევისთვის მართვის მოწმობის ქულები შეიძლება დამაკლდეს:\nQ: Pour pratiquer l’écoconduite, je passe les vitesses au même régime moteur: => ეკონომიური და ეკოლოგიური მართვისთვის გადაცემებს ძრავის ბრუნვის ერთსა და იმავე მაჩვენებელზე ვრთავ:\nQ: Adopter une conduite souple en anticipant: => წინასწარ გათვლილი, მშვიდი და თანაბარი მართვა:\nQ: Anticiper et décélérer en avance permet de: => გზაზე არსებული ვითარების წინასწარ გათვალისწინება და სიჩქარის დროულად შენელება ხელს უწყობს:\nQ: L’utilisation du « Stop and Start » me permet: => „Stop and Start“ სისტემის მეშვეობით შესაძლებელია:\nA: je réduis la pollution sonore => ვამცირებ ხმაურის დონეს\nA: je réduis la pollution atmosphérique => ვამცირებ ჰაერის დაბინძურებას\nA: je préserve la qualité de vie des résidents => ხელს ვუწყობ ქალაქის მოსახლეობის ცხოვრების ხარისხის შენარჩუნებას\nA: je supprime tout risque d’accident => სრულად აღმოვფხვრი ავტოსაგზაო შემთხვევების რისკს\nA: me permet d’économiser du carburant => საწვავის ხარჯის შემცირების საშუალებას მაძლევს\nA: protège mes plaquettes et disques de frein => სამუხრუჭე ხუნდებსა და დისკებს ცვეთისგან იცავს\nA: limiter la consommation de carburant pour un véhicule essence => ბენზინზე მომუშავე ავტომობილის საწვავის ხარჯის შემცირებას\nA: favoriser la recharge de la batterie pour un véhicule électrique => ელექტრომობილის ბატარეის დამუხტვის პროცესის ხელშეწყობას\nReturn ONLY a JSON array of Georgian strings, same length and same order as the input.
 INPUT:
 """)
 def gcall(items):
@@ -54,7 +54,7 @@ def gcall(items):
     for m in GMODELS:
         rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
         try:
-            r=json.loads(urllib.request.urlopen(rq,timeout=25).read())
+            r=json.loads(urllib.request.urlopen(rq,timeout=40).read())
             tx=r['candidates'][0]['content']['parts'][0]['text'];out=json.loads(tx)
             if isinstance(out,list) and len(out)==len(items):return [str(x) for x in out]
             err='bad shape'

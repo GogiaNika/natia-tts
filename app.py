@@ -1,4 +1,4 @@
-import os,subprocess,tempfile,hashlib,threading,json,asyncio,urllib.request,urllib.error
+import os,re,subprocess,tempfile,hashlib,threading,json,asyncio,urllib.request,urllib.error
 import numpy as np
 from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import Response,JSONResponse
@@ -16,11 +16,21 @@ _T={}
 def get_tts(lang='ka'):
     if lang not in _T:
         import sherpa_onnx
-        if lang=='ka':v=sherpa_onnx.OfflineTtsVitsModelConfig(model=M+'/ka_GE-natia-medium.onnx',tokens=M+'/tokens.txt',data_dir=M+'/espeak-ng-data',noise_scale=0.45,noise_scale_w=0.55,length_scale=1.12)
+        if lang=='ka':v=sherpa_onnx.OfflineTtsVitsModelConfig(model=M+'/ka_GE-natia-medium.onnx',tokens=M+'/tokens.txt',data_dir=M+'/espeak-ng-data',noise_scale=0.4,noise_scale_w=0.5,length_scale=float(os.environ.get('KA_LEN','1.2')))
         else:v=sherpa_onnx.OfflineTtsVitsModelConfig(model=MF+'/fr_FR-siwis-medium.onnx',tokens=MF+'/tokens.txt',data_dir=MF+'/espeak-ng-data')
         _T[lang]=sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(vits=v,num_threads=1)))
     return _T[lang]
 SEG={}
+CP=float(os.environ.get('KA_CP','0.22'))
+def split_ph(t):
+    # split a Georgian sentence into short phrases (after , ; :) so the voice never rushes through a long one and skips letters
+    ps=[p.strip() for p in re.split(r'(?<=[,;:])\s+',t) if p.strip()]
+    out=[]
+    for p in ps:
+        if out and len(re.findall(r'[ა-ჰ]+',p))<3:out[-1]+=' '+p
+        else:out.append(p)
+    if len(out)>1 and len(re.findall(r'[ა-ჰ]+',out[0]))<2:out[1]=out[0]+' '+out[1];out=out[1:]
+    return out or [t]
 def seg(lang,text):
     h=lang+hid(text)
     if h not in SEG:
@@ -120,7 +130,11 @@ async def tts(req:Request):
     if len(ps)>40:raise HTTPException(400,'too long')
     ch=[];SR=22050
     for kk,t in ps:
-        SR,a=seg(lang,fin(t));ch+=[a,np.zeros(int(SR*PAUSE[kk]),dtype=np.int16)]
+        cs=split_ph(fin(t)) if lang=='ka' else [fin(t)]
+        for ci,c in enumerate(cs):
+            SR,a=seg(lang,c);ch.append(a)
+            if ci<len(cs)-1:ch.append(np.zeros(int(SR*CP),dtype=np.int16))
+        ch.append(np.zeros(int(SR*PAUSE[kk]),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
     arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name

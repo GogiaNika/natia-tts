@@ -116,6 +116,24 @@ async def fixka(req:Request):
     b=await req.json();it=b.get('items')
     if not isinstance(it,list) or not it or len(it)>60 or any((not isinstance(x,str)) or len(x)>800 for x in it):raise HTTPException(400,'bad items')
     return {'items':await asyncio.to_thread(gfix,it)}
+NORMP=("""You prepare Georgian driving-exam sentences to be read aloud by a Georgian text-to-speech engine. For every input string return the SAME sentence in a form that is easiest to pronounce correctly: fix spelling mistakes and missing/doubled letters (e.g. ვაქტიურებ -> ვააქტიურებ); write numbers, units, percent signs and abbreviations as spoken Georgian words (e.g. 50 კმ/სთ -> ორმოცდაათი კილომეტრი საათში); add commas where a speaker would naturally pause between clauses; keep every word, the meaning, the order and any French words unchanged; do not add or remove information; keep a trailing colon. Return ONLY a JSON array of strings, same length and order as the input.
+INPUT:
+""")
+_NC={}
+def gnorm(texts):
+    need=[t for t in dict.fromkeys(texts) if t not in _NC]
+    if need and GKEY:
+        body=json.dumps({'contents':[{'parts':[{'text':NORMP+json.dumps(need,ensure_ascii=False)}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0}}).encode()
+        for m in GMODELS[:2]:
+            try:
+                rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+                out=json.loads(json.loads(urllib.request.urlopen(rq,timeout=25).read())['candidates'][0]['content']['parts'][0]['text'])
+                if isinstance(out,list) and len(out)==len(need) and all(isinstance(x,str) and x.strip() for x in out):
+                    for a,b2 in zip(need,out):
+                        if 0.6<len(b2)/max(1,len(a))<1.8:_NC[a]=b2.strip()
+                    break
+            except Exception:pass
+    return [_NC.get(t,t) for t in texts]
 OCRP="""This is a screenshot or photo of a French driving theory exam (code de la route) question, for example from an app. Extract ONLY the exam text exactly as written, with the original French spelling and accents; ignore buttons, timers, progress bars, ads, explanations and any other interface text. Return JSON: {"q": "the question text (if the question has a heading ending with a colon keep it)", "a": ["answer A text", "answer B text", ...], "ok": [indexes of answers that are visibly marked as correct, or [] if none is marked], "unsure": ["any part you could not read with confidence"]}. Do not include the letters A/B/C/D in the answer texts. Do not translate, do not add or invent anything, do not answer the question yourself. If a part is unreadable, leave it empty and list it in "unsure"."""
 def gocr(b64,mime):
     import time
@@ -155,6 +173,11 @@ async def tts(req:Request):
     ps=M_.parts_of(q);fin=M_.fin
     if not ps:raise HTTPException(400,'no text')
     if len(ps)>40:raise HTTPException(400,'too long')
+    ps0=ps
+    if lang=='ka' and b.get('norm'):
+        try:
+            nt=await asyncio.to_thread(gnorm,[t for _,t in ps]);ps=[(k,n) for (k,_),n in zip(ps,nt)]
+        except Exception:ps=ps0
     ch=[];SR=22050
     for kk,t in ps:
         cs=split_ph(fin(t)) if lang=='ka' else [fin(t)]
@@ -167,5 +190,5 @@ async def tts(req:Request):
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0','-c:a','aac','-b:a','48k' if lang=='ka' else '32k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
-    h=hashlib.sha1('|'.join(fin(t) for _,t in ps).encode()).hexdigest()[:12]
+    h=hashlib.sha1('|'.join(fin(t) for _,t in ps0).encode()).hexdigest()[:12]
     return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':lang})

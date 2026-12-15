@@ -117,7 +117,7 @@ async def fixka(req:Request):
     if not isinstance(it,list) or not it or len(it)>60 or any((not isinstance(x,str)) or len(x)>800 for x in it):raise HTTPException(400,'bad items')
     return {'items':await asyncio.to_thread(gfix,it)}
 REFP=("""You edit Georgian translations of French driving theory exam (code de la route) texts. Input: JSON array of {"fr":"French original","ka":"current Georgian","k":"q"|"a"} and MODE.
-MODE refine: polish the Georgian so it is natural, simple and clear, keeping the exact meaning, numbers and negation of the French. MODE short: make the Georgian shorter (fewer words) with the same meaning, numbers and negation.
+MODE refine: polish the Georgian so it is natural, simple and clear, keeping the exact meaning, numbers and negation of the French. Prefer lively, everyday spoken Georgian, the way a person would say it aloud, over bookish or bureaucratic wording, short sentences, common words; keep the official terms listed below. MODE short: make the Georgian shorter (fewer words) with the same meaning, numbers and negation.
 Rules: say ავტომობილი (not მანქანა); საგზაო ნიშანი; მართვის მოწმობა; სკუტერი; საგზაო მონიშვნა for road markings; for abbreviations write the Georgian term followed by („ABBR“) in quotes. k=q ends with a colon ':' ; k=a never ends with a period or colon. If the current Georgian is already good, return it unchanged.
 Return ONLY a JSON array of strings, same length and order as the input.
 """)

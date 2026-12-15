@@ -116,6 +116,36 @@ async def fixka(req:Request):
     b=await req.json();it=b.get('items')
     if not isinstance(it,list) or not it or len(it)>60 or any((not isinstance(x,str)) or len(x)>800 for x in it):raise HTTPException(400,'bad items')
     return {'items':await asyncio.to_thread(gfix,it)}
+REFP=("""You edit Georgian translations of French driving theory exam (code de la route) texts. Input: JSON array of {"fr":"French original","ka":"current Georgian","k":"q"|"a"} and MODE.
+MODE refine: polish the Georgian so it is natural, simple and clear, keeping the exact meaning, numbers and negation of the French. MODE short: make the Georgian shorter (fewer words) with the same meaning, numbers and negation.
+Rules: say ავტომობილი (not მანქანა); საგზაო ნიშანი; მართვის მოწმობა; სკუტერი; საგზაო მონიშვნა for road markings; for abbreviations write the Georgian term followed by („ABBR“) in quotes. k=q ends with a colon ':' ; k=a never ends with a period or colon. If the current Georgian is already good, return it unchanged.
+Return ONLY a JSON array of strings, same length and order as the input.
+""")
+def gref(items,mode):
+    import time
+    body=json.dumps({'contents':[{'parts':[{'text':REFP+'MODE: '+mode+'\nINPUT:\n'+json.dumps(items,ensure_ascii=False)}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0.2}}).encode()
+    errs=[]
+    for m in GMODELS+GMODELS[:1]:
+        rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+        try:
+            r=json.loads(urllib.request.urlopen(rq,timeout=55).read())
+            out=json.loads(r['candidates'][0]['content']['parts'][0]['text'])
+            if isinstance(out,list) and len(out)==len(items) and all(isinstance(x,str) for x in out):return out
+            errs.append(m+': bad shape')
+        except urllib.error.HTTPError as e:
+            errs.append('%s: %s'%(m,e.code))
+            if e.code in (401,403):break
+            if e.code in (429,503):time.sleep(3)
+        except Exception as e:errs.append(m+': '+str(e)[:120])
+    raise HTTPException(502,'gemini: '+' | '.join(errs)[:400])
+@app.post('/refine')
+async def refine(req:Request):
+    if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
+    if not GKEY:raise HTTPException(503,'GEMINI_KEY not set')
+    b=await req.json();it=b.get('items');mode='short' if b.get('mode')=='short' else 'refine'
+    if not isinstance(it,list) or not it or len(it)>30 or any((not isinstance(x,dict)) or len(str(x.get('fr','')))>1500 or len(str(x.get('ka','')))>1500 for x in it):raise HTTPException(400,'bad items')
+    it=[{'fr':str(x.get('fr','')),'ka':str(x.get('ka','')),'k':'q' if x.get('k')=='q' else 'a'} for x in it]
+    return {'items':await asyncio.to_thread(gref,it,mode)}
 NORMP=("""You prepare Georgian driving-exam sentences to be read aloud by a Georgian text-to-speech engine. For every input string return the SAME sentence in a form that is easiest to pronounce correctly: fix spelling mistakes and missing/doubled letters (e.g. ვაქტიურებ -> ვააქტიურებ); write numbers, units, percent signs and abbreviations as spoken Georgian words (e.g. 50 კმ/სთ -> ორმოცდაათი კილომეტრი საათში); add commas where a speaker would naturally pause between clauses; keep every word, the meaning, the order and any French words unchanged; do not add or remove information; keep a trailing colon. Return ONLY a JSON array of strings, same length and order as the input.
 INPUT:
 """)

@@ -118,24 +118,24 @@ async def fixka(req:Request):
     return {'items':await asyncio.to_thread(gfix,it)}
 REFP=("""You edit Georgian translations of French driving theory exam (code de la route) texts. Input: JSON array of {"fr":"French original","ka":"current Georgian","k":"q"|"a"} and MODE.
 MODE refine: polish the Georgian so it is natural, simple and clear, keeping the exact meaning, numbers and negation of the French. Prefer lively, everyday spoken Georgian, the way a person would say it aloud, over bookish or bureaucratic wording, short sentences, common words; keep the official terms listed below. MODE short: make the Georgian shorter (fewer words) with the same meaning, numbers and negation.
-WORK LIKE A PROFESSIONAL FRENCH-TO-GEORGIAN TRANSLATOR AND EDITOR, NOT A WORD-BY-WORD CORRECTOR: translate the French original afresh as an experienced professional translator would, faithful to meaning and register, idiomatic and fluent, and use the current Georgian only as a draft that you may fully rewrite; first understand the meaning of the whole French sentence and of the question together with its answers (an answer must grammatically and logically complete the question before it, e.g. matching case endings), then rewrite the Georgian sentence from scratch the way a native author of a driving licence test would say it, with natural word order, natural verbs and collocations, no French syntax and no calques. Change as many words as needed, restructure freely, but never change the meaning, numbers or negation. Write numbers and units in plain written form (e.g. 1,50 მეტრს, not 1,50 -მეტრს), with no stray spaces or hyphens. Do not copy the current wording if a clearly better natural phrasing exists.
+WORK LIKE A PROFESSIONAL FRENCH-TO-GEORGIAN TRANSLATOR AND EDITOR, NOT A WORD-BY-WORD CORRECTOR: translate the French original afresh as an experienced professional translator would, faithful to meaning and register, idiomatic and fluent, and use the current Georgian only as a draft that you may fully rewrite; first understand the meaning of the whole French sentence and of the question together with its answers (an answer must grammatically and logically complete the question before it, e.g. matching case endings), then rewrite the Georgian sentence from scratch the way a native author of a driving licence test would say it, with natural word order, natural verbs and collocations, no French syntax and no calques. Change as many words as needed, restructure freely, but never change the meaning, numbers or negation. NEVER spell numbers in words and never change a digit: keep every number and unit exactly as digits, e.g. 1,50 მეტრს stays 1,50 მეტრს. Write numbers and units in plain written form (e.g. 1,50 მეტრს, not 1,50 -მეტრს), with no stray spaces or hyphens. Do not copy the current wording if a clearly better natural phrasing exists.
 Rules: say ავტომობილი (not მანქანა); საგზაო ნიშანი; მართვის მოწმობა; სკუტერი; საგზაო მონიშვნა for road markings; for abbreviations write the Georgian term followed by („ABBR“) in quotes. k=q ends with a colon ':' ; k=a never ends with a period or colon. If the current Georgian is already good, return it unchanged.
 Return ONLY a JSON array of strings, same length and order as the input.
 """)
+RMODELS=[m for m in dict.fromkeys([os.environ.get('GEMINI_MODEL'),'gemini-3.1-pro-preview','gemini-3.8-flash','gemini-flash-latest']) if m]
 def gref(items,mode):
     import time
     body=json.dumps({'contents':[{'parts':[{'text':REFP+'MODE: '+mode+'\nINPUT:\n'+json.dumps(items,ensure_ascii=False)}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0.2}}).encode()
     errs=[]
-    for m in GMODELS+GMODELS[:1]:
+    for m in RMODELS:
         rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
         try:
             r=json.loads(urllib.request.urlopen(rq,timeout=55).read())
             out=json.loads(r['candidates'][0]['content']['parts'][0]['text'])
-            if isinstance(out,list) and len(out)==len(items) and all(isinstance(x,str) for x in out):return out
+            if isinstance(out,list) and len(out)==len(items) and all(isinstance(x,str) for x in out):return ([x if re.findall(r'\d+(?:[.,]\d+)?',x)==re.findall(r'\d+(?:[.,]\d+)?',it['ka']) else it['ka'] for x,it in zip(out,items)],m,errs)
             errs.append(m+': bad shape')
         except urllib.error.HTTPError as e:
             errs.append('%s: %s'%(m,e.code))
-            if e.code in (401,403):break
             if e.code in (429,503):time.sleep(3)
         except Exception as e:errs.append(m+': '+str(e)[:120])
     raise HTTPException(502,'gemini: '+' | '.join(errs)[:400])
@@ -146,7 +146,8 @@ async def refine(req:Request):
     b=await req.json();it=b.get('items');mode='short' if b.get('mode')=='short' else 'refine'
     if not isinstance(it,list) or not it or len(it)>30 or any((not isinstance(x,dict)) or len(str(x.get('fr','')))>1500 or len(str(x.get('ka','')))>1500 for x in it):raise HTTPException(400,'bad items')
     it=[{'fr':str(x.get('fr','')),'ka':str(x.get('ka','')),'k':'q' if x.get('k')=='q' else 'a'} for x in it]
-    return {'items':await asyncio.to_thread(gref,it,mode)}
+    r_,m_,e_=await asyncio.to_thread(gref,it,mode)
+    return {'items':r_,'model':m_,'skipped':e_}
 NORMP=("""You prepare Georgian driving-exam sentences to be read aloud by a Georgian text-to-speech engine. For every input string return the SAME sentence in a form that is easiest to pronounce correctly: fix spelling mistakes and missing/doubled letters (e.g. ვაქტიურებ -> ვააქტიურებ); write numbers, units, percent signs and abbreviations as spoken Georgian words (e.g. 50 კმ/სთ -> ორმოცდაათი კილომეტრი საათში); add commas where a speaker would naturally pause between clauses; keep every word, the meaning, the order and any French words unchanged; do not add or remove information; keep a trailing colon. Return ONLY a JSON array of strings, same length and order as the input.
 INPUT:
 """)

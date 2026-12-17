@@ -122,7 +122,7 @@ WORK LIKE A PROFESSIONAL FRENCH-TO-GEORGIAN TRANSLATOR AND EDITOR, NOT A WORD-BY
 Rules: say ავტომობილი (not მანქანა); საგზაო ნიშანი; მართვის მოწმობა; სკუტერი; საგზაო მონიშვნა for road markings; for abbreviations write the Georgian term followed by („ABBR“) in quotes. k=q ends with a colon ':' ; k=a never ends with a period or colon. If the current Georgian is already good, return it unchanged.
 Return ONLY a JSON array of strings, same length and order as the input.
 """)
-RMODELS=[m for m in dict.fromkeys([os.environ.get('GEMINI_MODEL'),'gemini-3.1-pro-preview','gemini-3.8-flash']) if m]
+RMODELS=[m for m in dict.fromkeys([os.environ.get('GEMINI_MODEL'),'gemini-3.1-pro-preview','gemini-3.8-flash','gemini-flash-latest','gemini-flash-lite-latest']) if m]
 def gref(items,mode):
     import time
     body=json.dumps({'contents':[{'parts':[{'text':REFP+'MODE: '+mode+'\nINPUT:\n'+json.dumps(items,ensure_ascii=False)}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0.2}}).encode()

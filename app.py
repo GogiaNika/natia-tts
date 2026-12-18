@@ -427,7 +427,9 @@ async def tts(req:Request):
         except Exception:ps=ps0
     ch=[];SR=22050
     for pi_,(kk,t) in enumerate(ps):
-        cs=split_ph(fin(t)) if (lang=='ka' and not b.get('legacy')) else [fin(t)]
+        _ft=fin(t)
+        if lang=='ka' and b.get('kfix'):_ft=_ft.replace('კილომეტრ','კილო მეტრ')
+        cs=split_ph(_ft) if (lang=='ka' and not b.get('legacy')) else [_ft]
         hasnum=lang=='ka' and not b.get('legacy') and bool(re.search(r'\d',ps0[pi_][1] if pi_<len(ps0) else t))
         for ci,c in enumerate(cs):
             SR,a=seg(lang,c,hasnum,b.get('legacy') or False);ch.append(a)

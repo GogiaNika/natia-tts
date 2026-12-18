@@ -212,6 +212,9 @@ async def ocr(req:Request):
     b=await req.json();d=b.get('img') or ''
     if not isinstance(d,str) or len(d)<100 or len(d)>6_000_000:raise HTTPException(400,'bad image')
     return await asyncio.to_thread(gocr,d,'image/jpeg')
+def strip_paren(t):
+    # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud
+    return re.sub(r'\s*\(\s*[„"“]?[A-Za-z0-9₂ .\-]{2,24}[“"”]?\s*\)','',t) if isinstance(t,str) else t
 @app.post('/tts')
 async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
@@ -223,6 +226,7 @@ async def tts(req:Request):
     ps=M_.parts_of(q);fin=M_.fin
     if not ps:raise HTTPException(400,'no text')
     if len(ps)>40:raise HTTPException(400,'too long')
+    ps=[(kk,strip_paren(t)) for kk,t in ps] if lang=='ka' else ps   # drop (GPS) / („AAC“) etc. BEFORE Gemini can transliterate it
     ps0=ps
     if lang=='ka' and b.get('norm'):
         try:

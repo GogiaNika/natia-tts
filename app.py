@@ -272,7 +272,7 @@ async def tts2_core(b):
         try:mp3=await asyncio.to_thread(edge_mp3,txt,voice,rate)
         except Exception as e:raise HTTPException(502,'edge-tts: '+str(e)[:200])
         if len(mp3)<500:raise HTTPException(502,'edge-tts: empty audio')
-        ch.append(mp3_to_pcm(mp3,SR));ch.append(np.zeros(int(SR*PAUSE[kk]),dtype=np.int16))
+        ch.append(mp3_to_pcm(mp3,SR));ch.append(np.zeros(int(SR*PAUSE[kk]*0.5),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
     arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
@@ -297,7 +297,7 @@ async def tts(req:Request):
     for g in q['g']:g.setdefault('o',[])
     lang='fr' if b.get('lang')=='fr' else 'ka'
     if lang=='ka' and b.get('voice') in ('eka','giorgi'):
-        return await tts2_core({'q':q,'voice':'ka-GE-EkaNeural' if b['voice']=='eka' else 'ka-GE-GiorgiNeural','rate':'+5%'})
+        return await tts2_core({'q':q,'voice':'ka-GE-EkaNeural' if b['voice']=='eka' else 'ka-GE-GiorgiNeural','rate':'+10%'})
     M_=FR if lang=='fr' else KA
     ps=M_.parts_of(q);fin=M_.fin
     if not ps:raise HTTPException(400,'no text')

@@ -215,6 +215,29 @@ async def ocr(req:Request):
     b=await req.json();d=b.get('img') or ''
     if not isinstance(d,str) or len(d)<100 or len(d)>6_000_000:raise HTTPException(400,'bad image')
     return await asyncio.to_thread(gocr,d,'image/jpeg')
+ASRP="Transcribe this Georgian speech into Georgian script, EXACTLY and literally as it is pronounced. Do NOT correct, normalise or guess: if a word is mispronounced, garbled, cut off or skipped, write what you actually hear (or [?] where unintelligible). Numbers: write them as words. Output only the transcript text, nothing else."
+def gasr(b64,mime):
+    import time
+    body=json.dumps({'contents':[{'parts':[{'text':ASRP},{'inline_data':{'mime_type':mime,'data':b64}}]}],'generationConfig':{'temperature':0}}).encode()
+    errs=[]
+    for m in GMODELS+GMODELS[:1]:
+        rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+        try:
+            r=json.loads(urllib.request.urlopen(rq,timeout=90).read())
+            return {'text':str(r['candidates'][0]['content']['parts'][0]['text']).strip(),'model':m}
+        except urllib.error.HTTPError as e:
+            errs.append('%s: %s %s'%(m,e.code,e.read()[:120].decode('utf8','ignore')))
+            if e.code in (401,403):break
+            if e.code in (429,503):time.sleep(3)
+        except Exception as e:errs.append(m+': '+str(e)[:120])
+    raise HTTPException(502,'gemini: '+' | '.join(errs)[:500])
+@app.post('/asr')
+async def asr(req:Request):
+    if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
+    if not GKEY:raise HTTPException(503,'GEMINI_KEY not set')
+    b=await req.json();d=b.get('aud') or '';mime=b.get('mime') or 'audio/mp3'
+    if not isinstance(d,str) or len(d)<100 or len(d)>8_000_000:raise HTTPException(400,'bad audio')
+    return await asyncio.to_thread(gasr,d,mime)
 def strip_paren(t):
     # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud
     return re.sub(r'\s*\(\s*[„"“]?[A-Za-z0-9₂ .\-]{2,24}[“"”]?\s*\)','',t) if isinstance(t,str) else t

@@ -52,13 +52,14 @@ def fit_rate(lang,text,arr,sr,k=1.0):
         out=np.frombuffer(r.stdout,dtype=np.int16)
         return out if len(out)>sr*0.2 else arr
     except Exception:return arr
-def seg(lang,text,num=False):
-    h=lang+hid(text)+('n' if num else '')
+def seg(lang,text,num=False,legacy=False):
+    h=lang+hid(text)+('n' if num else '')+('L' if legacy else '')
     if h not in SEG:
         with lock:
             a=get_tts(lang).generate(text,sid=0,speed=1.0)
         if not len(a.samples):raise RuntimeError('tts failed')
-        SEG[h]=(a.sample_rate,fit_rate(lang,text,(np.clip(np.array(a.samples,dtype=np.float32),-1,1)*32767).astype(np.int16),a.sample_rate,NUMK if num else 1.0))
+        _pc=(np.clip(np.array(a.samples,dtype=np.float32),-1,1)*32767).astype(np.int16)
+        SEG[h]=(a.sample_rate,_pc if legacy else fit_rate(lang,text,_pc,a.sample_rate,NUMK if num else 1.0))
         if len(SEG)>400:SEG.pop(next(iter(SEG)))
     return SEG[h]
 @app.on_event('startup')
@@ -426,10 +427,10 @@ async def tts(req:Request):
         except Exception:ps=ps0
     ch=[];SR=22050
     for pi_,(kk,t) in enumerate(ps):
-        cs=split_ph(fin(t)) if lang=='ka' else [fin(t)]
-        hasnum=lang=='ka' and bool(re.search(r'\d',ps0[pi_][1] if pi_<len(ps0) else t))
+        cs=split_ph(fin(t)) if (lang=='ka' and not b.get('legacy')) else [fin(t)]
+        hasnum=lang=='ka' and not b.get('legacy') and bool(re.search(r'\d',ps0[pi_][1] if pi_<len(ps0) else t))
         for ci,c in enumerate(cs):
-            SR,a=seg(lang,c,hasnum);ch.append(a)
+            SR,a=seg(lang,c,hasnum,bool(b.get('legacy')));ch.append(a)
             if ci<len(cs)-1:ch.append(np.zeros(int(SR*CP),dtype=np.int16))
         ch.append(np.zeros(int(SR*PAUSE[kk]),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)

@@ -218,7 +218,7 @@ async def ocr(req:Request):
 ASRP="Transcribe this Georgian speech into Georgian script, EXACTLY and literally as it is pronounced. Do NOT correct, normalise or guess: if a word is mispronounced, garbled, cut off or skipped, write what you actually hear (or [?] where unintelligible). Numbers: write them as words. Output only the transcript text, nothing else."
 def gasr(b64,mime):
     import time
-    body=json.dumps({'contents':[{'parts':[{'text':ASRP},{'inline_data':{'mime_type':mime,'data':b64}}]}],'generationConfig':{'temperature':0}}).encode()
+    body=json.dumps({'contents':[{'parts':[{'text':ASRP},{'inline_data':{'mime_type':mime,'data':b64}}]}],'generationConfig':{'temperature':0,'maxOutputTokens':2048,'thinkingConfig':{'thinkingBudget':0}}}).encode()
     errs=[]
     for m in GMODELS+GMODELS[:1]:
         rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})

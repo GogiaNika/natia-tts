@@ -269,7 +269,7 @@ def c_voice_id():
         vid=pick[0]['id']
     _CV['id']=vid;return vid
 def cartesia_mp3(text,vid=None):
-    nw=len(re.findall(r'[ა-ჰ]+',text));spd=float(os.environ.get('CARTESIA_SHORT','0.72')) if nw<=2 else float(os.environ.get('CARTESIA_SPEED','0.84'))
+    nw=len(re.findall(r'[ა-ჰ]+',text));spd=float(os.environ.get('CARTESIA_SHORT','0.72')) if (nw<=2 and not text.startswith('პასუხი')) else float(os.environ.get('CARTESIA_SPEED','0.84'))
     body=json.dumps({'model_id':CMODEL,'transcript':text,'voice':{'id':vid or c_voice_id()},'language':'ka','output_format':{'container':'mp3','sample_rate':44100,'bit_rate':128000},'generation_config':{'speed':spd}}).encode()
     rq=urllib.request.Request('https://api.cartesia.ai/tts/bytes',data=body,headers=c_hdr())
     try:return urllib.request.urlopen(rq,timeout=60).read()
@@ -303,7 +303,16 @@ async def tts2_core(b):
     SR=22050;ch=[]
     for kk,t in ps:
         txt=KA.fin(halves(strip_paren(t)))
-        try:mp3=await asyncio.to_thread(cartesia_mp3,txt,voice.split(':',1)[1] if ':' in voice else None) if voice.startswith('cartesia') else await asyncio.to_thread(edge_mp3,txt,voice,rate)
+        if voice.startswith('cartesia'):
+            vid=voice.split(':',1)[1] if ':' in voice else None;sub=split_ph(txt);pcs=[]
+            try:
+                for ph in sub:
+                    m3=await asyncio.to_thread(cartesia_mp3,ph,vid)
+                    if len(m3)<500:raise RuntimeError('empty audio')
+                    pcs.append(trim_sil(mp3_to_pcm(m3,SR),SR));pcs.append(np.zeros(int(SR*CP),dtype=np.int16))
+            except Exception as e:raise HTTPException(502,'cartesia: '+str(e)[:200])
+            ch.append(np.concatenate(pcs[:-1]));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16));continue
+        try:mp3=await asyncio.to_thread(edge_mp3,txt,voice,rate)
         except Exception as e:raise HTTPException(502,('cartesia: ' if voice.startswith('cartesia') else 'edge-tts: ')+str(e)[:200])
         if len(mp3)<500:raise HTTPException(502,'edge-tts: empty audio')
         ch.append(trim_sil(mp3_to_pcm(mp3,SR),SR));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16))

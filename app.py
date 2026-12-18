@@ -264,7 +264,7 @@ async def tts2_core(b):
     if len(ps)>40:raise HTTPException(400,'too long')
     SR=22050;ch=[]
     for kk,t in ps:
-        txt=KA.fin(strip_paren(t))
+        txt=KA.fin(halves(strip_paren(t)))
         try:mp3=await asyncio.to_thread(edge_mp3,txt,voice,rate)
         except Exception as e:raise HTTPException(502,'edge-tts: '+str(e)[:200])
         if len(mp3)<500:raise HTTPException(502,'edge-tts: empty audio')
@@ -276,6 +276,10 @@ async def tts2_core(b):
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
     return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge'})
+_HF={'1':'ერთ','2':'ორ','3':'სამ','4':'ოთხ'}
+def halves(t):
+    # 1,5 / 2,5 / 3,5 / 4,5 -> ერთნახევარი / ორნახევარი ... BEFORE Gemini can expand it to 'ორისა და ნახევარი'
+    return re.sub(r'(?<![\d,])([1-4]),50?(?![\d])',lambda m:_HF[m.group(1)]+'ნახევარი',t) if isinstance(t,str) else t
 def strip_paren(t):
     # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud
     return re.sub(r'\s*\(\s*[„"“]?[A-Za-z0-9₂ .\-]{2,24}[“"”]?\s*\)','',t) if isinstance(t,str) else t
@@ -292,7 +296,7 @@ async def tts(req:Request):
     ps=M_.parts_of(q);fin=M_.fin
     if not ps:raise HTTPException(400,'no text')
     if len(ps)>40:raise HTTPException(400,'too long')
-    ps=[(kk,strip_paren(t)) for kk,t in ps] if lang=='ka' else ps   # drop (GPS) / („AAC“) etc. BEFORE Gemini can transliterate it
+    ps=[(kk,halves(strip_paren(t))) for kk,t in ps] if lang=='ka' else ps   # drop (GPS) / („AAC“) etc. BEFORE Gemini can transliterate it
     ps0=ps
     if lang=='ka' and b.get('norm'):
         try:

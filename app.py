@@ -366,3 +366,29 @@ async def tts(req:Request):
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1('|'.join(fin(t) for _,t in ps0).encode()).hexdigest()[:12]
     return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':lang})
+
+@app.post('/gtts')
+async def gtts(req:Request):
+    # experimental: Gemini TTS probe. body {text, voice, model, api:'int'|'gen'}
+    if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
+    if not GKEY:raise HTTPException(503,'GEMINI_KEY not set')
+    b=await req.json();text=str(b.get('text') or '')[:600];voice=b.get('voice') or 'Kore';model=b.get('model') or 'gemini-3.8-flash-tts';api=b.get('api') or 'int'
+    import base64
+    def go():
+        if api=='int':
+            body={'model':model,'input':[{'type':'user_input','content':[{'type':'text','text':text}]}],'response_format':{'type':'audio'},'generation_config':{'speech_config':[{'voice':voice}]}}
+            rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/interactions',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+            r=json.loads(urllib.request.urlopen(rq,timeout=120).read())
+            for st in r.get('steps',[]):
+                for c in st.get('content',[]):
+                    if c.get('data'):return base64.b64decode(c['data'])
+            raise RuntimeError('no audio: '+json.dumps(r)[:300])
+        body={'contents':[{'parts':[{'text':text}]}],'generationConfig':{'responseModalities':['AUDIO'],'speechConfig':{'voiceConfig':{'prebuiltVoiceConfig':{'voiceName':voice}}}}}
+        rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%model,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+        r=json.loads(urllib.request.urlopen(rq,timeout=120).read())
+        pcm=base64.b64decode(r['candidates'][0]['content']['parts'][0]['inlineData']['data'])
+        return pcm
+    try:data=await asyncio.to_thread(go)
+    except urllib.error.HTTPError as e:raise HTTPException(502,'gemini %s %s'%(e.code,e.read()[:400].decode('utf8','ignore')))
+    except Exception as e:raise HTTPException(502,str(e)[:400])
+    return Response(data,media_type='application/octet-stream',headers={'X-Len':str(len(data))})

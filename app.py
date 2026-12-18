@@ -356,9 +356,13 @@ async def tts2_core(b):
                 for ph in sub:
                     m3=await asyncio.to_thread(cartesia_mp3,ph,vid)
                     if len(m3)<500:raise RuntimeError('empty audio')
-                    pcs.append(trim_sil(mp3_to_pcm(m3,SR),SR));pcs.append(np.zeros(int(SR*CP),dtype=np.int16))
+                    pcs.append(trim_sil(mp3_to_pcm(m3,SR),SR))
             except Exception as e:raise HTTPException(502,'cartesia: '+str(e)[:200])
-            ch.append(np.concatenate(pcs[:-1]));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16));continue
+            rm=[float(np.sqrt(np.mean(p.astype(np.float64)**2))) or 1.0 for p in pcs];tg=float(np.median(rm));out_=[]
+            for p,r_ in zip(pcs,rm):
+                g=min(1.6,max(0.5,tg/r_)) if len(rm)>1 else 1.0
+                out_.append(np.clip(p.astype(np.float32)*g,-32768,32767).astype(np.int16));out_.append(np.zeros(int(SR*CP),dtype=np.int16))
+            ch.append(np.concatenate(out_[:-1]));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16));continue
         try:mp3=await asyncio.to_thread(edge_mp3,txt,voice,rate)
         except Exception as e:raise HTTPException(502,('cartesia: ' if voice.startswith('cartesia') else 'edge-tts: ')+str(e)[:200])
         if len(mp3)<500:raise HTTPException(502,'edge-tts: empty audio')

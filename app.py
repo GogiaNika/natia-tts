@@ -376,9 +376,10 @@ async def tts2_core(b):
                 mf=float(np.median(vf))
                 for ii,(p,f) in enumerate(zip(pcs,f0s)):
                     if f>0:
-                        r_=min(1.25,max(0.8,mf/f))
-                        if abs(r_-1)>0.03:pcs[ii]=pitch_shift(p,SR,r_)
-            F0LOG[0]=' '.join('%d'%f for f0 in [f0s] for f in f0)
+                        r_=1.0
+                        if f>mf*1.08:r_=max(0.88,1-(1-mf/f)*0.7)   # only bring unusually HIGH phrases down, gently
+                        if r_<0.98:pcs[ii]=pitch_shift(p,SR,r_)
+            F0LOG[0]=' '.join('%d'%f for f in f0s)
             rm=[float(np.sqrt(np.mean(p.astype(np.float64)**2))) or 1.0 for p in pcs];tg=float(np.median(rm));out_=[]
             for p,r_ in zip(pcs,rm):
                 g=min(1.6,max(0.5,tg/r_)) if len(rm)>1 else 1.0

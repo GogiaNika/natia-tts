@@ -33,9 +33,9 @@ def split_ph(t):
     return out or [t]
 RATE=float(os.environ.get('KA_RATE','6.2'))   # target Georgian speech rate: vowels per second of voiced audio (0 = off)
 BAND=float(os.environ.get('KA_BAND','0.08'))  # leave phrases alone if within +-8% of the target
-NUMK=float(os.environ.get('KA_NUM','0.85'))  # phrases that contain numbers are read this much slower (1 = no change)
+NUMK=float(os.environ.get('KA_NUM','0.90'))  # phrases that contain numbers are read this much slower (0.90 = 10% slower, 1 = no change)
 def fit_rate(lang,text,arr,sr,k=1.0):
-    # even out speaking speed: measure vowels/second of the phrase and, if it is too slow/fast, time-stretch it (pitch kept)
+    # 1) even out speaking speed toward RATE (vowels/second); 2) if the phrase contains numbers (k<1) slow it down by the factor k
     try:
         if lang!='ka' or RATE<=0:return arr
         nv=len(re.findall(r'[აეიოუ]',text))
@@ -43,10 +43,10 @@ def fit_rate(lang,text,arr,sr,k=1.0):
         idx=np.where(np.abs(arr)>700)[0]
         if len(idx)<sr*0.3:return arr
         dur=(idx[-1]-idx[0])/sr
-        tr=RATE*k
-        f=(nv/dur)/tr   # >1 means the phrase is faster than target
-        if abs(f-1)<=BAND:return arr
-        f=min(1.2,max(0.75,tr/(nv/dur)))  # atempo factor = target rate / current rate
+        f=1.0
+        if abs((nv/dur)/RATE-1)>BAND:f=min(1.2,max(0.85,RATE/(nv/dur)))
+        f=min(1.2,max(0.75,f*k))
+        if abs(f-1)<0.01:return arr
         r=subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(sr),'-ac','1','-i','pipe:0','-filter:a','atempo=%.4f'%f,'-f','s16le','-ar',str(sr),'-ac','1','pipe:1'],input=arr.tobytes(),capture_output=True,check=True)
         out=np.frombuffer(r.stdout,dtype=np.int16)
         return out if len(out)>sr*0.2 else arr

@@ -285,22 +285,33 @@ GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-lite-tts','gem
 def gem_wav(text,voice='Kore'):
     import base64,time
     errs=[]
+    def b_int(m,st):
+        item={'type':'text','text':text}
+        if st:item['speech_metadata']={'style':GSTYLE}
+        return 'https://generativelanguage.googleapis.com/v1beta/interactions',{'model':m,'input':[{'type':'user_input','content':[item]}],'response_format':{'type':'audio'},'generation_config':{'speech_config':[{'voice':voice}]}}
+    def b_gen(m,st):
+        p={'text':text}
+        if st:p['speechMetadata']={'style':GSTYLE}
+        return 'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,{'contents':[{'role':'user','parts':[p]}],'generationConfig':{'responseModalities':['AUDIO'],'speechConfig':{'voiceConfig':{'prebuiltVoiceConfig':{'voiceName':voice}}}}}
     for m in GTTS_MODELS:
-        for at in range(2):
-            body={'model':m,'input':[{'type':'user_input','content':[{'type':'text','text':text,'speech_metadata':{'style':GSTYLE}}]}],'response_format':{'type':'audio'},'generation_config':{'speech_config':[{'voice':voice}]}}
-            rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/interactions',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+        for name,bf,st in (('int+style',b_int,True),('gen+style',b_gen,True),('int',b_int,False)):
+            url,body=bf(m,st)
+            rq=urllib.request.Request(url,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
             try:
                 r=json.loads(urllib.request.urlopen(rq,timeout=90).read())
-                for st in r.get('steps',[]):
-                    for c in st.get('content',[]):
-                        if c.get('data'):return base64.b64decode(c['data'])
-                errs.append(m+': no audio')
+                if 'candidates' in r:
+                    data=r['candidates'][0]['content']['parts'][0]['inlineData']['data'];GEM_OK[0]=m+' '+name
+                    return base64.b64decode(data)
+                for stp in r.get('steps',[]):
+                    for c in stp.get('content',[]):
+                        if c.get('data'):GEM_OK[0]=m+' '+name;return base64.b64decode(c['data'])
+                errs.append(m+' '+name+': no audio')
             except urllib.error.HTTPError as e:
-                errs.append('%s %s'%(m,e.code))
-                if e.code in (429,503) and at==0:time.sleep(5);continue
-            except Exception as e:errs.append(m+': '+str(e)[:80])
-            break
-    raise RuntimeError(' | '.join(errs)[:300])
+                msg=e.read()[:160].decode('utf8','ignore').replace('\n',' ');errs.append('%s %s %s: %s'%(m,name,e.code,msg))
+                if e.code in (429,503):time.sleep(4)
+            except Exception as e:errs.append(m+' '+name+': '+str(e)[:80])
+    raise RuntimeError(' | '.join(errs)[:900])
+GEM_OK=['']
 def wav_to_pcm(wav,sr=22050):
     r=subprocess.run(['ffmpeg','-y','-loglevel','error','-i','pipe:0','-f','s16le','-ar',str(sr),'-ac','1','pipe:1'],input=wav,capture_output=True,check=True)
     return np.frombuffer(r.stdout,dtype=np.int16)

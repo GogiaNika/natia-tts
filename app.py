@@ -414,7 +414,7 @@ async def tts(req:Request):
     for g in q['g']:g.setdefault('o',[])
     lang='fr' if b.get('lang')=='fr' else 'ka'
     if lang=='ka' and b.get('voice') in ('eka','giorgi','tornike','sandro','khatia','ketevan','nino'):
-        return await tts2_core({'q':q,'voice':{'eka':'ka-GE-EkaNeural','giorgi':'ka-GE-GiorgiNeural','nino':'gemini:Kore','tornike':'cartesia','sandro':'cartesia:feecae48-b6de-4ad8-b199-388acfd5dc48','khatia':'cartesia:c585af93-f9ba-42b8-9b5d-2a03c0b5cc51','ketevan':'cartesia:69698d61-9d25-424b-97de-871e62c59da6'}[b['voice']],'rate':'+6%'})
+        return await tts2_core({'q':q,'voice':{'eka':'ka-GE-EkaNeural','giorgi':'ka-GE-GiorgiNeural','nino':'gemini:Kore','tornike':'cartesia','sandro':'cartesia:feecae48-b6de-4ad8-b199-388acfd5dc48','khatia':'cartesia:c585af93-f9ba-42b8-9b5d-2a03c0b5cc51','ketevan':'cartesia:69698d61-9d25-424b-97de-871e62c59da6'}[b['voice']],'rate':{'eka':'-5%','giorgi':'+0%'}.get(b['voice'],'+6%')})
     M_=FR if lang=='fr' else KA
     ps=M_.parts_of(q);fin=M_.fin
     if not ps:raise HTTPException(400,'no text')

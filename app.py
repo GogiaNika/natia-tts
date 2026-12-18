@@ -268,8 +268,8 @@ def c_voice_id():
         if not pick:raise RuntimeError('no cartesia ka voices')
         vid=pick[0]['id']
     _CV['id']=vid;return vid
-def cartesia_mp3(text):
-    body=json.dumps({'model_id':CMODEL,'transcript':text,'voice':{'id':c_voice_id()},'language':'ka','output_format':{'container':'mp3','sample_rate':44100,'bit_rate':128000}}).encode()
+def cartesia_mp3(text,vid=None):
+    body=json.dumps({'model_id':CMODEL,'transcript':text,'voice':{'id':vid or c_voice_id()},'language':'ka','output_format':{'container':'mp3','sample_rate':44100,'bit_rate':128000}}).encode()
     rq=urllib.request.Request('https://api.cartesia.ai/tts/bytes',data=body,headers=c_hdr())
     try:return urllib.request.urlopen(rq,timeout=60).read()
     except urllib.error.HTTPError as e:raise RuntimeError('cartesia %s %s'%(e.code,e.read()[:200].decode('utf8','ignore')))
@@ -302,8 +302,8 @@ async def tts2_core(b):
     SR=22050;ch=[]
     for kk,t in ps:
         txt=KA.fin(halves(strip_paren(t)))
-        try:mp3=await asyncio.to_thread(cartesia_mp3,txt) if voice=='cartesia' else await asyncio.to_thread(edge_mp3,txt,voice,rate)
-        except Exception as e:raise HTTPException(502,('cartesia: ' if voice=='cartesia' else 'edge-tts: ')+str(e)[:200])
+        try:mp3=await asyncio.to_thread(cartesia_mp3,txt,voice.split(':',1)[1] if ':' in voice else None) if voice.startswith('cartesia') else await asyncio.to_thread(edge_mp3,txt,voice,rate)
+        except Exception as e:raise HTTPException(502,('cartesia: ' if voice.startswith('cartesia') else 'edge-tts: ')+str(e)[:200])
         if len(mp3)<500:raise HTTPException(502,'edge-tts: empty audio')
         ch.append(trim_sil(mp3_to_pcm(mp3,SR),SR));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
@@ -329,8 +329,8 @@ async def tts(req:Request):
     q.setdefault('g',[])
     for g in q['g']:g.setdefault('o',[])
     lang='fr' if b.get('lang')=='fr' else 'ka'
-    if lang=='ka' and b.get('voice') in ('eka','giorgi','tornike'):
-        return await tts2_core({'q':q,'voice':{'eka':'ka-GE-EkaNeural','giorgi':'ka-GE-GiorgiNeural','tornike':'cartesia'}[b['voice']],'rate':'+6%'})
+    if lang=='ka' and b.get('voice') in ('eka','giorgi','tornike','sandro','khatia','ketevan'):
+        return await tts2_core({'q':q,'voice':{'eka':'ka-GE-EkaNeural','giorgi':'ka-GE-GiorgiNeural','tornike':'cartesia','sandro':'cartesia:feecae48-b6de-4ad8-b199-388acfd5dc48','khatia':'cartesia:c585af93-f9ba-42b8-9b5d-2a03c0b5cc51','ketevan':'cartesia:69698d61-9d25-424b-97de-871e62c59da6'}[b['voice']],'rate':'+6%'})
     M_=FR if lang=='fr' else KA
     ps=M_.parts_of(q);fin=M_.fin
     if not ps:raise HTTPException(400,'no text')

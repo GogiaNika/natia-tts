@@ -280,7 +280,7 @@ _HF={'1':'ერთ','2':'ორ','3':'სამ','4':'ოთხ'}
 def halves(t):
     # 1,5 / 2,5 / 3,5 / 4,5 -> ერთ/ორ/სამ/ოთხნახევარი BEFORE Gemini can expand it to 'ორისა და ნახევარი'
     if not isinstance(t,str):return t
-    t=re.sub(r'(?<![\d,])([1-4]),50?\s*ტ(?![ა-ჰ])',lambda m:_HF[m.group(1)]+'ნახევარი ტონა',t)
+    t=re.sub(r'(?<![\d,])([1-4]),50?\s*ტ(?:-([ა-ჰ]+))?(?![ა-ჰ])',lambda m:_HF[m.group(1)]+'ნახევარი ტონა'+(m.group(2) or ''),t)
     return re.sub(r'(?<![\d,])([1-4]),50?(?![\d])(?!\s*(?:მ|კგ|სთ|წთ|წმ|ლ|km|cm|mm|kg)(?![ა-ჰA-Za-z]))',lambda m:_HF[m.group(1)]+'ნახევარი',t)
 def strip_paren(t):
     # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud

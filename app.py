@@ -13,13 +13,16 @@ app.add_middleware(CORSMiddleware,allow_origins=['*'],allow_methods=['*'],allow_
 os.makedirs('/tmp/seg',exist_ok=True)
 lock=threading.Semaphore(1)
 _T={}
+NZ=[None]
 def get_tts(lang='ka'):
-    if lang not in _T:
+    _nz=NZ[0] if lang=='ka' else None
+    _key=lang+(str(_nz) if _nz else '')
+    if _key not in _T:
         import sherpa_onnx
-        if lang=='ka':v=sherpa_onnx.OfflineTtsVitsModelConfig(model=M+'/ka_GE-natia-medium.onnx',tokens=M+'/tokens.txt',data_dir=M+'/espeak-ng-data',noise_scale=0.4,noise_scale_w=0.5,length_scale=float(os.environ.get('KA_LEN','1.2')))
+        if lang=='ka':v=sherpa_onnx.OfflineTtsVitsModelConfig(model=M+'/ka_GE-natia-medium.onnx',tokens=M+'/tokens.txt',data_dir=M+'/espeak-ng-data',noise_scale=(_nz[0] if _nz else 0.4),noise_scale_w=(_nz[1] if _nz else 0.5),length_scale=float(os.environ.get('KA_LEN','1.2')))
         else:v=sherpa_onnx.OfflineTtsVitsModelConfig(model=MF+'/fr_FR-siwis-medium.onnx',tokens=MF+'/tokens.txt',data_dir=MF+'/espeak-ng-data')
-        _T[lang]=sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(vits=v,num_threads=1)))
-    return _T[lang]
+        _T[_key]=sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(vits=v,num_threads=1)))
+    return _T[_key]
 SEG={}
 CP=float(os.environ.get('KA_CP','0.22'))
 def split_ph(t):
@@ -53,7 +56,7 @@ def fit_rate(lang,text,arr,sr,k=1.0):
         return out if len(out)>sr*0.2 else arr
     except Exception:return arr
 def seg(lang,text,num=False,legacy=False):
-    h=lang+hid(text)+('n' if num else '')+(('L%s'%legacy) if legacy else '')
+    h=lang+hid(text)+('n' if num else '')+(('L%s'%legacy) if legacy else '')+(str(NZ[0]) if (NZ[0] and lang=='ka') else '')
     if h not in SEG:
         with lock:
             a=get_tts(lang).generate(text,sid=0,speed=1.0)
@@ -416,6 +419,7 @@ def strip_paren(t):
 async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
     b=await req.json();q=b.get('q') or {}
+    NZ[0]=(float(b['ns']),float(b.get('nw',0.5))) if b.get('ns') is not None else None
     q.setdefault('g',[])
     for g in q['g']:g.setdefault('o',[])
     lang='fr' if b.get('lang')=='fr' else 'ka'

@@ -431,7 +431,7 @@ async def tts(req:Request):
     if len(ps)>40:raise HTTPException(400,'too long')
     ps=[(kk,halves(strip_paren(t))) for kk,t in ps] if lang=='ka' else ps   # drop (GPS) / („AAC“) etc. BEFORE Gemini can transliterate it
     ps0=ps
-    if lang=='ka' and b.get('norm'):
+    if lang=='ka' and b.get('norm') and os.environ.get('GNORM','0')=='1':
         try:
             nt=await asyncio.to_thread(gnorm,[t for _,t in ps]);ps=[(k,n) for (k,_),n in zip(ps,nt)]
         except Exception:ps=ps0

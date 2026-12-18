@@ -2,3 +2,4 @@ fastapi
 uvicorn
 numpy
 sherpa-onnx==1.13.8
+edge-tts

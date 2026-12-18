@@ -238,6 +238,42 @@ async def asr(req:Request):
     b=await req.json();d=b.get('aud') or '';mime=b.get('mime') or 'audio/mp3'
     if not isinstance(d,str) or len(d)<100 or len(d)>8_000_000:raise HTTPException(400,'bad audio')
     return await asyncio.to_thread(gasr,d,mime)
+def edge_mp3(text,voice,rate):
+    import edge_tts
+    async def go():
+        c=edge_tts.Communicate(text,voice,rate=rate);buf=b''
+        async for ch in c.stream():
+            if ch['type']=='audio':buf+=ch['data']
+        return buf
+    return asyncio.run(go())
+def mp3_to_pcm(mp3,sr=22050):
+    r=subprocess.run(['ffmpeg','-y','-loglevel','error','-i','pipe:0','-f','s16le','-ar',str(sr),'-ac','1','pipe:1'],input=mp3,capture_output=True,check=True)
+    return np.frombuffer(r.stdout,dtype=np.int16)
+@app.post('/tts2')
+async def tts2(req:Request):
+    # experimental: same input as /tts, but voiced by Microsoft Edge neural Georgian voices (ka-GE-EkaNeural / ka-GE-GiorgiNeural)
+    if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
+    b=await req.json();q=b.get('q') or {}
+    q.setdefault('g',[])
+    for g in q['g']:g.setdefault('o',[])
+    voice=b.get('voice') or 'ka-GE-EkaNeural';rate=b.get('rate') or '+0%'
+    ps=KA.parts_of(q)
+    if not ps:raise HTTPException(400,'no text')
+    if len(ps)>40:raise HTTPException(400,'too long')
+    SR=22050;ch=[]
+    for kk,t in ps:
+        txt=KA.fin(strip_paren(t))
+        try:mp3=await asyncio.to_thread(edge_mp3,txt,voice,rate)
+        except Exception as e:raise HTTPException(502,'edge-tts: '+str(e)[:200])
+        if len(mp3)<500:raise HTTPException(502,'edge-tts: empty audio')
+        ch.append(mp3_to_pcm(mp3,SR));ch.append(np.zeros(int(SR*PAUSE[kk]),dtype=np.int16))
+    arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
+    arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
+    with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
+    subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0','-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
+    data=open(out,'rb').read();os.unlink(out)
+    h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge'})
 def strip_paren(t):
     # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud
     return re.sub(r'\s*\(\s*[„"“]?[A-Za-z0-9₂ .\-]{2,24}[“"”]?\s*\)','',t) if isinstance(t,str) else t

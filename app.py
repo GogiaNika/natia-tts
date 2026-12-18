@@ -298,7 +298,8 @@ def gem_wav(text,voice='Kore'):
         if st:p['speechMetadata']={'style':GSTYLE}
         return 'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,{'contents':[{'role':'user','parts':[p]}],'generationConfig':{'responseModalities':['AUDIO'],'speechConfig':{'voiceConfig':{'prebuiltVoiceConfig':{'voiceName':voice}}}}}
     for m in GTTS_MODELS:
-        for name,bf,st in (('int+style',b_int,True),('gen+style',b_gen,True),('int',b_int,False)):
+        for name,bf,st in (('gen+style',b_gen,True),('int',b_int,False)):
+          for _try in (0,1):
             url,body=bf(m,st)
             rq=urllib.request.Request(url,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
             try:
@@ -309,11 +310,13 @@ def gem_wav(text,voice='Kore'):
                 for stp in r.get('steps',[]):
                     for c in stp.get('content',[]):
                         if c.get('data'):GEM_OK[0]=m+' '+name;return base64.b64decode(c['data'])
-                errs.append(m+' '+name+': no audio')
+                errs.append(m+' '+name+': no audio');break
             except urllib.error.HTTPError as e:
                 msg=e.read()[:160].decode('utf8','ignore').replace('\n',' ');errs.append('%s %s %s: %s'%(m,name,e.code,msg))
+                if e.code==429 and _try==0:time.sleep(21);continue
                 if e.code in (429,503):time.sleep(4)
-            except Exception as e:errs.append(m+' '+name+': '+str(e)[:80])
+                break
+            except Exception as e:errs.append(m+' '+name+': '+str(e)[:80]);break
     raise RuntimeError(' | '.join(errs)[:900])
 GEM_OK=['']
 F0LOG=['']

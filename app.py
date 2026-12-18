@@ -31,13 +31,31 @@ def split_ph(t):
         else:out.append(p)
     if len(out)>1 and len(re.findall(r'[ა-ჰ]+',out[0]))<2:out[1]=out[0]+' '+out[1];out=out[1:]
     return out or [t]
+RATE=float(os.environ.get('KA_RATE','6.2'))   # target Georgian speech rate: vowels per second of voiced audio (0 = off)
+BAND=float(os.environ.get('KA_BAND','0.08'))  # leave phrases alone if within +-8% of the target
+def fit_rate(lang,text,arr,sr):
+    # even out speaking speed: measure vowels/second of the phrase and, if it is too slow/fast, time-stretch it (pitch kept)
+    try:
+        if lang!='ka' or RATE<=0:return arr
+        nv=len(re.findall(r'[აეიოუ]',text))
+        if nv<4:return arr
+        idx=np.where(np.abs(arr)>700)[0]
+        if len(idx)<sr*0.3:return arr
+        dur=(idx[-1]-idx[0])/sr
+        f=(nv/dur)/RATE   # >1 means the phrase is faster than target
+        if abs(f-1)<=BAND:return arr
+        f=min(1.2,max(0.85,RATE/(nv/dur)))  # atempo factor = target rate / current rate
+        r=subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(sr),'-ac','1','-i','pipe:0','-filter:a','atempo=%.4f'%f,'-f','s16le','-ar',str(sr),'-ac','1','pipe:1'],input=arr.tobytes(),capture_output=True,check=True)
+        out=np.frombuffer(r.stdout,dtype=np.int16)
+        return out if len(out)>sr*0.2 else arr
+    except Exception:return arr
 def seg(lang,text):
     h=lang+hid(text)
     if h not in SEG:
         with lock:
             a=get_tts(lang).generate(text,sid=0,speed=1.0)
         if not len(a.samples):raise RuntimeError('tts failed')
-        SEG[h]=(a.sample_rate,(np.clip(np.array(a.samples,dtype=np.float32),-1,1)*32767).astype(np.int16))
+        SEG[h]=(a.sample_rate,fit_rate(lang,text,(np.clip(np.array(a.samples,dtype=np.float32),-1,1)*32767).astype(np.int16),a.sample_rate))
         if len(SEG)>400:SEG.pop(next(iter(SEG)))
     return SEG[h]
 @app.on_event('startup')

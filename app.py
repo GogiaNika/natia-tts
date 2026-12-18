@@ -27,7 +27,8 @@ def split_ph(t):
     ps=[p.strip() for p in re.split(r'(?<=[,;:])\s+',t) if p.strip()]
     out=[]
     for p in ps:
-        if out and len(re.findall(r'[ა-ჰ]+',p))<3:out[-1]+=' '+p
+        _nw=len(re.findall(r'[ა-ჰ]+',p))
+        if out and (_nw<2 if re.fullmatch(r'პასუხი [ა-ჰ]+,',out[-1]) else _nw<3):out[-1]+=' '+p   # never glue an answer text onto its "პასუხი X," label (different intonation otherwise)
         else:out.append(p)
     if len(out)>1 and len(re.findall(r'[ა-ჰ]+',out[0]))<2:out[1]=out[0]+' '+out[1];out=out[1:]
     return out or [t]

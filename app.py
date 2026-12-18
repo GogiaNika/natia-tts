@@ -354,6 +354,12 @@ async def tts2_core(b):
     if not ps:raise HTTPException(400,'no text')
     if len(ps)>40:raise HTTPException(400,'too long')
     SR=22050;ch=[]
+    if voice.startswith('gemini') and os.environ.get('GEM_ALL','1')=='1':
+        gv=voice.split(':',1)[1] if ':' in voice else 'Kore';gsp=float(os.environ.get('GEM_SPEED','1.0'))
+        alltxt='\n\n'.join(KA.fin(halves(strip_paren(t))) for kk,t in ps)
+        try:w=await asyncio.to_thread(gem_wav,alltxt,gv)
+        except Exception as e:raise HTTPException(502,'gemini: '+str(e)[:250])
+        ch.append(stretch_pcm(trim_sil(wav_to_pcm(w,SR),SR),SR,gsp));ch.append(np.zeros(int(SR*0.2),dtype=np.int16));ps=[]
     for kk,t in ps:
         txt=KA.fin(halves(strip_paren(t)))
         if voice.startswith('gemini'):
@@ -413,8 +419,8 @@ async def tts(req:Request):
     q.setdefault('g',[])
     for g in q['g']:g.setdefault('o',[])
     lang='fr' if b.get('lang')=='fr' else 'ka'
-    if lang=='ka' and b.get('voice') in ('eka','giorgi','tornike','sandro','khatia','ketevan','nino'):
-        return await tts2_core({'q':q,'voice':{'eka':'ka-GE-EkaNeural','giorgi':'ka-GE-GiorgiNeural','nino':'gemini:Kore','tornike':'cartesia','sandro':'cartesia:feecae48-b6de-4ad8-b199-388acfd5dc48','khatia':'cartesia:c585af93-f9ba-42b8-9b5d-2a03c0b5cc51','ketevan':'cartesia:69698d61-9d25-424b-97de-871e62c59da6'}[b['voice']],'rate':{'eka':'-5%','giorgi':'+0%'}.get(b['voice'],'+6%')})
+    if lang=='ka' and b.get('voice') in ('eka','giorgi','tornike','sandro','khatia','ketevan','nino','tamari'):
+        return await tts2_core({'q':q,'voice':{'eka':'ka-GE-EkaNeural','giorgi':'ka-GE-GiorgiNeural','nino':'gemini:Kore','tamari':'gemini:Zephyr','tornike':'cartesia','sandro':'cartesia:feecae48-b6de-4ad8-b199-388acfd5dc48','khatia':'cartesia:c585af93-f9ba-42b8-9b5d-2a03c0b5cc51','ketevan':'cartesia:69698d61-9d25-424b-97de-871e62c59da6'}[b['voice']],'rate':{'eka':'-5%','giorgi':'+0%'}.get(b['voice'],'+6%')})
     M_=FR if lang=='fr' else KA
     ps=M_.parts_of(q);fin=M_.fin
     if not ps:raise HTTPException(400,'no text')

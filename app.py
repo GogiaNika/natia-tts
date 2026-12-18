@@ -278,8 +278,10 @@ async def tts2_core(b):
     return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge'})
 _HF={'1':'ერთ','2':'ორ','3':'სამ','4':'ოთხ'}
 def halves(t):
-    # 1,5 / 2,5 / 3,5 / 4,5 -> ერთნახევარი / ორნახევარი ... BEFORE Gemini can expand it to 'ორისა და ნახევარი'
-    return re.sub(r'(?<![\d,])([1-4]),50?(?![\d])',lambda m:_HF[m.group(1)]+'ნახევარი',t) if isinstance(t,str) else t
+    # 1,5 / 2,5 / 3,5 / 4,5 -> ერთ/ორ/სამ/ოთხნახევარი BEFORE Gemini can expand it to 'ორისა და ნახევარი'
+    if not isinstance(t,str):return t
+    t=re.sub(r'(?<![\d,])([1-4]),50?\s*ტ(?![ა-ჰ])',lambda m:_HF[m.group(1)]+'ნახევარი ტონა',t)
+    return re.sub(r'(?<![\d,])([1-4]),50?(?![\d])(?!\s*(?:მ|კგ|სთ|წთ|წმ|ლ|km|cm|mm|kg)(?![ა-ჰA-Za-z]))',lambda m:_HF[m.group(1)]+'ნახევარი',t)
 def strip_paren(t):
     # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud
     return re.sub(r'\s*\(\s*[„"“]?[A-Za-z0-9₂ .\-]{2,24}[“"”]?\s*\)','',t) if isinstance(t,str) else t

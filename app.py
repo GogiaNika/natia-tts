@@ -280,6 +280,34 @@ async def cvoices(req:Request):
     if not CKEY:raise HTTPException(503,'CARTESIA_KEY not set')
     try:return await asyncio.to_thread(c_voices)
     except Exception as e:raise HTTPException(502,str(e)[:300])
+GSTYLE=os.environ.get('GEM_STYLE','Natural everyday conversational tone, relaxed, pleasant and authentic')
+GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts']
+def gem_wav(text,voice='Kore'):
+    import base64,time
+    errs=[]
+    for m in GTTS_MODELS:
+        for at in range(2):
+            body={'model':m,'input':[{'type':'user_input','content':[{'type':'text','text':text,'speech_metadata':{'style':GSTYLE}}]}],'response_format':{'type':'audio'},'generation_config':{'speech_config':[{'voice':voice}]}}
+            rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/interactions',data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+            try:
+                r=json.loads(urllib.request.urlopen(rq,timeout=90).read())
+                for st in r.get('steps',[]):
+                    for c in st.get('content',[]):
+                        if c.get('data'):return base64.b64decode(c['data'])
+                errs.append(m+': no audio')
+            except urllib.error.HTTPError as e:
+                errs.append('%s %s'%(m,e.code))
+                if e.code in (429,503) and at==0:time.sleep(5);continue
+            except Exception as e:errs.append(m+': '+str(e)[:80])
+            break
+    raise RuntimeError(' | '.join(errs)[:300])
+def wav_to_pcm(wav,sr=22050):
+    r=subprocess.run(['ffmpeg','-y','-loglevel','error','-i','pipe:0','-f','s16le','-ar',str(sr),'-ac','1','pipe:1'],input=wav,capture_output=True,check=True)
+    return np.frombuffer(r.stdout,dtype=np.int16)
+def stretch_pcm(a,sr,speed):
+    if abs(speed-1)<0.01:return a
+    r=subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(sr),'-ac','1','-i','pipe:0','-af','atempo=%.3f'%speed,'-f','s16le','-ar',str(sr),'-ac','1','pipe:1'],input=a.tobytes(),capture_output=True,check=True)
+    return np.frombuffer(r.stdout,dtype=np.int16)
 def trim_sil(a,sr,th=500,keep=0.04):
     nz=np.flatnonzero(np.abs(a.astype(np.int32))>th)
     if len(nz)==0:return a
@@ -303,6 +331,14 @@ async def tts2_core(b):
     SR=22050;ch=[]
     for kk,t in ps:
         txt=KA.fin(halves(strip_paren(t)))
+        if voice.startswith('gemini'):
+            gv=voice.split(':',1)[1] if ':' in voice else 'Kore';gsp=float(os.environ.get('GEM_SPEED','0.85'));pcs=[]
+            try:
+                for ph in split_ph(txt):
+                    w=await asyncio.to_thread(gem_wav,ph,gv)
+                    pcs.append(trim_sil(wav_to_pcm(w,SR),SR));pcs.append(np.zeros(int(SR*CP/gsp),dtype=np.int16))
+            except Exception as e:raise HTTPException(502,'gemini: '+str(e)[:250])
+            ch.append(stretch_pcm(np.concatenate(pcs[:-1]),SR,gsp));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16));continue
         if voice.startswith('cartesia'):
             vid=voice.split(':',1)[1] if ':' in voice else None;sub=split_ph(txt);pcs=[]
             try:
@@ -339,8 +375,8 @@ async def tts(req:Request):
     q.setdefault('g',[])
     for g in q['g']:g.setdefault('o',[])
     lang='fr' if b.get('lang')=='fr' else 'ka'
-    if lang=='ka' and b.get('voice') in ('eka','giorgi','tornike','sandro','khatia','ketevan'):
-        return await tts2_core({'q':q,'voice':{'eka':'ka-GE-EkaNeural','giorgi':'ka-GE-GiorgiNeural','tornike':'cartesia','sandro':'cartesia:feecae48-b6de-4ad8-b199-388acfd5dc48','khatia':'cartesia:c585af93-f9ba-42b8-9b5d-2a03c0b5cc51','ketevan':'cartesia:69698d61-9d25-424b-97de-871e62c59da6'}[b['voice']],'rate':'+6%'})
+    if lang=='ka' and b.get('voice') in ('eka','giorgi','tornike','sandro','khatia','ketevan','nino'):
+        return await tts2_core({'q':q,'voice':{'eka':'ka-GE-EkaNeural','giorgi':'ka-GE-GiorgiNeural','nino':'gemini:Kore','tornike':'cartesia','sandro':'cartesia:feecae48-b6de-4ad8-b199-388acfd5dc48','khatia':'cartesia:c585af93-f9ba-42b8-9b5d-2a03c0b5cc51','ketevan':'cartesia:69698d61-9d25-424b-97de-871e62c59da6'}[b['voice']],'rate':'+6%'})
     M_=FR if lang=='fr' else KA
     ps=M_.parts_of(q);fin=M_.fin
     if not ps:raise HTTPException(400,'no text')

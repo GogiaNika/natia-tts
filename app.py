@@ -301,7 +301,7 @@ async def tts(req:Request):
     for g in q['g']:g.setdefault('o',[])
     lang='fr' if b.get('lang')=='fr' else 'ka'
     if lang=='ka' and b.get('voice') in ('eka','giorgi'):
-        return await tts2_core({'q':q,'voice':'ka-GE-EkaNeural' if b['voice']=='eka' else 'ka-GE-GiorgiNeural','rate':'+10%'})
+        return await tts2_core({'q':q,'voice':'ka-GE-EkaNeural' if b['voice']=='eka' else 'ka-GE-GiorgiNeural','rate':'+5%'})
     M_=FR if lang=='fr' else KA
     ps=M_.parts_of(q);fin=M_.fin
     if not ps:raise HTTPException(400,'no text')

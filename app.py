@@ -391,9 +391,11 @@ async def tts2_core(b):
                         if r_<0.98:pcs[ii]=pitch_shift(p,SR,r_)
             F0LOG[0]=' '.join('%d'%f for f in f0s)
             rm=[float(np.sqrt(np.mean(p.astype(np.float64)**2))) or 1.0 for p in pcs];tg=float(np.median(rm));out_=[]
-            for p,r_ in zip(pcs,rm):
+            for ii_,(p,r_) in enumerate(zip(pcs,rm)):
                 g=min(1.6,max(0.5,tg/r_)) if len(rm)>1 else 1.0
-                out_.append(np.clip(p.astype(np.float32)*g,-32768,32767).astype(np.int16));out_.append(np.zeros(int(SR*CP),dtype=np.int16))
+                p=np.clip(p.astype(np.float32)*g,-32768,32767).astype(np.int16)
+                if os.environ.get('C_LIM','1')=='1' and ii_<len(sub) and len(re.findall(r'[ა-ჰ]+',sub[ii_]))<=2:p=soft_limit(p,SR)
+                out_.append(p);out_.append(np.zeros(int(SR*CP),dtype=np.int16))
             ch.append(np.concatenate(out_[:-1]));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16));continue
         try:mp3=await asyncio.to_thread(edge_mp3,txt,voice,rate)
         except Exception as e:raise HTTPException(502,('cartesia: ' if voice.startswith('cartesia') else 'edge-tts: ')+str(e)[:200])
@@ -406,6 +408,16 @@ async def tts2_core(b):
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
     return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-','X-F0':F0LOG[0] or '-'})
+def soft_limit(p,sr):
+    # gently tame loud vowel peaks of very short phrases ("დიახ"), then restore the original loudness
+    try:
+        r0=float(np.sqrt(np.mean(p.astype(np.float64)**2))) or 1.0
+        r=subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(sr),'-ac','1','-i','pipe:0','-af','acompressor=threshold=0.10:ratio=4:attack=3:release=60:makeup=1','-f','s16le','-ar',str(sr),'-ac','1','pipe:1'],input=p.tobytes(),capture_output=True,check=True)
+        q=np.frombuffer(r.stdout,dtype=np.int16)
+        if len(q)<sr*0.1:return p
+        r1=float(np.sqrt(np.mean(q.astype(np.float64)**2))) or 1.0
+        return np.clip(q.astype(np.float32)*(r0/r1),-32768,32767).astype(np.int16)
+    except Exception:return p
 _HF={'1':'ერთ','2':'ორ','3':'სამ','4':'ოთხ'}
 def halves(t):
     # 1,5 / 2,5 / 3,5 / 4,5 -> ერთ/ორ/სამ/ოთხნახევარი BEFORE Gemini can expand it to 'ორისა და ნახევარი'

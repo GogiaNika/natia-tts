@@ -218,19 +218,23 @@ async def ocr(req:Request):
 ASRP="Transcribe this Georgian speech into Georgian script, EXACTLY and literally as it is pronounced. Do NOT correct, normalise or guess: if a word is mispronounced, garbled, cut off or skipped, write what you actually hear (or [?] where unintelligible). Numbers: write them as words. Output only the transcript text, nothing else."
 def gasr(b64,mime):
     import time
-    body=json.dumps({'contents':[{'parts':[{'text':ASRP},{'inline_data':{'mime_type':mime,'data':b64}}]}],'generationConfig':{'temperature':0,'maxOutputTokens':2048,'thinkingConfig':{'thinkingBudget':0}}}).encode()
+    def mk(m,think):
+        gc={'temperature':0,'maxOutputTokens':2048}
+        if think and 'lite' not in m:gc['thinkingConfig']={'thinkingBudget':0}
+        return json.dumps({'contents':[{'parts':[{'text':ASRP},{'inline_data':{'mime_type':mime,'data':b64}}]}],'generationConfig':gc}).encode()
     errs=[]
-    for m in GMODELS+GMODELS[:1]:
-        rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
-        try:
-            r=json.loads(urllib.request.urlopen(rq,timeout=90).read())
-            return {'text':str(r['candidates'][0]['content']['parts'][0]['text']).strip(),'model':m}
-        except urllib.error.HTTPError as e:
-            errs.append('%s: %s %s'%(m,e.code,e.read()[:120].decode('utf8','ignore')))
-            if e.code in (401,403):break
-            if e.code in (429,503):time.sleep(3)
-        except Exception as e:errs.append(m+': '+str(e)[:120])
-    raise HTTPException(502,'gemini: '+' | '.join(errs)[:500])
+    for rnd in range(3):
+        for m in GMODELS:
+            rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=mk(m,True),headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+            try:
+                r=json.loads(urllib.request.urlopen(rq,timeout=40).read())
+                return {'text':str(r['candidates'][0]['content']['parts'][0]['text']).strip(),'model':m}
+            except urllib.error.HTTPError as e:
+                errs.append('%s: %s %s'%(m,e.code,e.read()[:100].decode('utf8','ignore')))
+                if e.code in (401,403):raise HTTPException(502,'gemini: '+errs[-1][:300])
+            except Exception as e:errs.append(m+': '+str(e)[:100])
+        time.sleep(3)
+    raise HTTPException(502,'gemini: '+' | '.join(errs[-4:])[:500])
 @app.post('/asr')
 async def asr(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')

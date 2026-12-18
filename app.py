@@ -53,7 +53,7 @@ def fit_rate(lang,text,arr,sr,k=1.0):
         return out if len(out)>sr*0.2 else arr
     except Exception:return arr
 def seg(lang,text,num=False,legacy=False):
-    h=lang+hid(text)+('n' if num else '')+('L' if legacy else '')
+    h=lang+hid(text)+('n' if num else '')+(('L%s'%legacy) if legacy else '')
     if h not in SEG:
         with lock:
             a=get_tts(lang).generate(text,sid=0,speed=1.0)
@@ -430,7 +430,7 @@ async def tts(req:Request):
         cs=split_ph(fin(t)) if (lang=='ka' and not b.get('legacy')) else [fin(t)]
         hasnum=lang=='ka' and not b.get('legacy') and bool(re.search(r'\d',ps0[pi_][1] if pi_<len(ps0) else t))
         for ci,c in enumerate(cs):
-            SR,a=seg(lang,c,hasnum,bool(b.get('legacy')));ch.append(a)
+            SR,a=seg(lang,c,hasnum,b.get('legacy') or False);ch.append(a)
             if ci<len(cs)-1:ch.append(np.zeros(int(SR*CP),dtype=np.int16))
         ch.append(np.zeros(int(SR*PAUSE[kk]),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)

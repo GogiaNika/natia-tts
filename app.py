@@ -357,7 +357,7 @@ async def tts2_core(b):
     for kk,t in ps:
         txt=KA.fin(halves(strip_paren(t)))
         if voice.startswith('gemini'):
-            gv=voice.split(':',1)[1] if ':' in voice else 'Kore';gsp=float(os.environ.get('GEM_SPEED','0.85'));pcs=[]
+            gv=voice.split(':',1)[1] if ':' in voice else 'Kore';gsp=float(os.environ.get('GEM_SPEED','1.0'));pcs=[]
             try:
                 for ph in split_ph(txt):
                     w=await asyncio.to_thread(gem_wav,ph,gv)

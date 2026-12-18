@@ -253,7 +253,9 @@ def mp3_to_pcm(mp3,sr=22050):
 async def tts2(req:Request):
     # experimental: same input as /tts, but voiced by Microsoft Edge neural Georgian voices (ka-GE-EkaNeural / ka-GE-GiorgiNeural)
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
-    b=await req.json();q=b.get('q') or {}
+    return await tts2_core(await req.json())
+async def tts2_core(b):
+    q=b.get('q') or {}
     q.setdefault('g',[])
     for g in q['g']:g.setdefault('o',[])
     voice=b.get('voice') or 'ka-GE-EkaNeural';rate=b.get('rate') or '+0%'
@@ -284,6 +286,8 @@ async def tts(req:Request):
     q.setdefault('g',[])
     for g in q['g']:g.setdefault('o',[])
     lang='fr' if b.get('lang')=='fr' else 'ka'
+    if lang=='ka' and b.get('voice') in ('eka','giorgi'):
+        return await tts2_core({'q':q,'voice':'ka-GE-EkaNeural' if b['voice']=='eka' else 'ka-GE-GiorgiNeural','rate':'+5%'})
     M_=FR if lang=='fr' else KA
     ps=M_.parts_of(q);fin=M_.fin
     if not ps:raise HTTPException(400,'no text')

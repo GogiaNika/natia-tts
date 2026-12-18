@@ -19,7 +19,7 @@ def get_tts(lang='ka'):
     _key=lang+(str(_nz) if _nz else '')
     if _key not in _T:
         import sherpa_onnx
-        if lang=='ka':v=sherpa_onnx.OfflineTtsVitsModelConfig(model=M+'/ka_GE-natia-medium.onnx',tokens=M+'/tokens.txt',data_dir=M+'/espeak-ng-data',noise_scale=(_nz[0] if _nz else 0.4),noise_scale_w=(_nz[1] if _nz else 0.5),length_scale=float(os.environ.get('KA_LEN','1.2')))
+        if lang=='ka':v=sherpa_onnx.OfflineTtsVitsModelConfig(model=M+'/ka_GE-natia-medium.onnx',tokens=M+'/tokens.txt',data_dir=M+'/espeak-ng-data',noise_scale=(_nz[0] if _nz else float(os.environ.get('KA_NS','0.2'))),noise_scale_w=(_nz[1] if _nz else float(os.environ.get('KA_NW','0.3'))),length_scale=float(os.environ.get('KA_LEN','1.2')))
         else:v=sherpa_onnx.OfflineTtsVitsModelConfig(model=MF+'/fr_FR-siwis-medium.onnx',tokens=MF+'/tokens.txt',data_dir=MF+'/espeak-ng-data')
         _T[_key]=sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(vits=v,num_threads=1)))
     return _T[_key]

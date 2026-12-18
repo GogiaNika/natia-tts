@@ -428,7 +428,7 @@ async def tts(req:Request):
     ch=[];SR=22050
     for pi_,(kk,t) in enumerate(ps):
         _ft=fin(t)
-        if lang=='ka' and b.get('kfix',1):_ft=_ft.replace('კილომეტრ','კილო მეტრ')
+        if lang=='ka' and b.get('kfix',1):_ft=_ft.replace('კილომეტრ','კილო მეტრ').replace('ას ათი კილო','ას ათი, კილო')
         cs=split_ph(_ft) if (lang=='ka' and not b.get('legacy')) else [_ft]
         hasnum=lang=='ka' and not b.get('legacy') and bool(re.search(r'\d',ps0[pi_][1] if pi_<len(ps0) else t))
         for ci,c in enumerate(cs):

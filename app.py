@@ -312,6 +312,7 @@ def gem_wav(text,voice='Kore'):
             except Exception as e:errs.append(m+' '+name+': '+str(e)[:80])
     raise RuntimeError(' | '.join(errs)[:900])
 GEM_OK=['']
+F0LOG=['']
 def wav_to_pcm(wav,sr=22050):
     r=subprocess.run(['ffmpeg','-y','-loglevel','error','-i','pipe:0','-f','s16le','-ar',str(sr),'-ac','1','pipe:1'],input=wav,capture_output=True,check=True)
     return np.frombuffer(r.stdout,dtype=np.int16)
@@ -319,6 +320,18 @@ def stretch_pcm(a,sr,speed):
     if abs(speed-1)<0.01:return a
     r=subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(sr),'-ac','1','-i','pipe:0','-af','atempo=%.3f'%speed,'-f','s16le','-ar',str(sr),'-ac','1','pipe:1'],input=a.tobytes(),capture_output=True,check=True)
     return np.frombuffer(r.stdout,dtype=np.int16)
+def f0_med(a,sr):
+    x=a.astype(np.float32);n=int(sr*0.04);h=int(sr*0.02);lo=int(sr/400);hi=int(sr/80);fs=[]
+    for i in range(0,len(x)-n-hi,h):
+        f=x[i:i+n+hi];fr=f[:n]
+        if np.sqrt(np.mean(fr**2))<500:continue
+        ac=np.array([np.dot(fr,f[l:l+n]) for l in range(lo,hi)]);e=np.dot(fr,fr)+1e-6
+        k=int(np.argmax(ac))
+        if ac[k]/e>0.5:fs.append(sr/(lo+k))
+    return float(np.median(fs)) if len(fs)>=5 else 0.0
+def pitch_shift(a,sr,r):
+    p=subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(sr),'-ac','1','-i','pipe:0','-af','asetrate=%d,atempo=%.5f,aresample=%d'%(int(sr*r),1/r,sr),'-f','s16le','-ar',str(sr),'-ac','1','pipe:1'],input=a.tobytes(),capture_output=True,check=True)
+    return np.frombuffer(p.stdout,dtype=np.int16)
 def trim_sil(a,sr,th=500,keep=0.04):
     nz=np.flatnonzero(np.abs(a.astype(np.int32))>th)
     if len(nz)==0:return a
@@ -358,6 +371,14 @@ async def tts2_core(b):
                     if len(m3)<500:raise RuntimeError('empty audio')
                     pcs.append(trim_sil(mp3_to_pcm(m3,SR),SR))
             except Exception as e:raise HTTPException(502,'cartesia: '+str(e)[:200])
+            f0s=[f0_med(p,SR) for p in pcs];vf=[f for f in f0s if f>0]
+            if len(vf)>1:
+                mf=float(np.median(vf))
+                for ii,(p,f) in enumerate(zip(pcs,f0s)):
+                    if f>0:
+                        r_=min(1.25,max(0.8,mf/f))
+                        if abs(r_-1)>0.03:pcs[ii]=pitch_shift(p,SR,r_)
+            F0LOG[0]=' '.join('%d'%f for f0 in [f0s] for f in f0)
             rm=[float(np.sqrt(np.mean(p.astype(np.float64)**2))) or 1.0 for p in pcs];tg=float(np.median(rm));out_=[]
             for p,r_ in zip(pcs,rm):
                 g=min(1.6,max(0.5,tg/r_)) if len(rm)>1 else 1.0
@@ -373,7 +394,7 @@ async def tts2_core(b):
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0','-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
-    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-'})
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-','X-F0':F0LOG[0] or '-'})
 _HF={'1':'ერთ','2':'ორ','3':'სამ','4':'ოთხ'}
 def halves(t):
     # 1,5 / 2,5 / 3,5 / 4,5 -> ერთ/ორ/სამ/ოთხნახევარი BEFORE Gemini can expand it to 'ორისა და ნახევარი'

@@ -250,6 +250,10 @@ def edge_mp3(text,voice,rate):
             if ch['type']=='audio':buf+=ch['data']
         return buf
     return asyncio.run(go())
+def trim_sil(a,sr,th=500,keep=0.04):
+    nz=np.flatnonzero(np.abs(a.astype(np.int32))>th)
+    if len(nz)==0:return a
+    k=int(sr*keep);return a[max(0,nz[0]-k):nz[-1]+k]
 def mp3_to_pcm(mp3,sr=22050):
     r=subprocess.run(['ffmpeg','-y','-loglevel','error','-i','pipe:0','-f','s16le','-ar',str(sr),'-ac','1','pipe:1'],input=mp3,capture_output=True,check=True)
     return np.frombuffer(r.stdout,dtype=np.int16)
@@ -272,7 +276,7 @@ async def tts2_core(b):
         try:mp3=await asyncio.to_thread(edge_mp3,txt,voice,rate)
         except Exception as e:raise HTTPException(502,'edge-tts: '+str(e)[:200])
         if len(mp3)<500:raise HTTPException(502,'edge-tts: empty audio')
-        ch.append(mp3_to_pcm(mp3,SR));ch.append(np.zeros(int(SR*PAUSE[kk]*0.5),dtype=np.int16))
+        ch.append(trim_sil(mp3_to_pcm(mp3,SR),SR));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
     arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name

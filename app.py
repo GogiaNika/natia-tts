@@ -269,7 +269,7 @@ def c_voice_id():
         vid=pick[0]['id']
     _CV['id']=vid;return vid
 def cartesia_mp3(text,vid=None):
-    nw=len(re.findall(r'[ა-ჰ]+',text));spd=float(os.environ.get('CARTESIA_SHORT','0.78')) if nw<=2 else float(os.environ.get('CARTESIA_SPEED','0.90'))
+    nw=len(re.findall(r'[ა-ჰ]+',text));spd=float(os.environ.get('CARTESIA_SHORT','0.72')) if nw<=2 else float(os.environ.get('CARTESIA_SPEED','0.84'))
     body=json.dumps({'model_id':CMODEL,'transcript':text,'voice':{'id':vid or c_voice_id()},'language':'ka','output_format':{'container':'mp3','sample_rate':44100,'bit_rate':128000},'generation_config':{'speed':spd}}).encode()
     rq=urllib.request.Request('https://api.cartesia.ai/tts/bytes',data=body,headers=c_hdr())
     try:return urllib.request.urlopen(rq,timeout=60).read()

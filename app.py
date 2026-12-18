@@ -369,7 +369,7 @@ async def tts2_core(b):
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0','-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
-    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge'})
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-'})
 _HF={'1':'ერთ','2':'ორ','3':'სამ','4':'ოთხ'}
 def halves(t):
     # 1,5 / 2,5 / 3,5 / 4,5 -> ერთ/ორ/სამ/ოთხნახევარი BEFORE Gemini can expand it to 'ორისა და ნახევარი'

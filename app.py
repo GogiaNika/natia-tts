@@ -466,7 +466,7 @@ async def tts(req:Request):
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
     arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
-    subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0',*(['-filter:a','atempo=%s'%os.environ.get('KA_TEMPO','0.96')] if (lang=='ka' and float(os.environ.get('KA_TEMPO','0.96'))!=1.0) else []),'-c:a','aac','-b:a','48k' if lang=='ka' else '32k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
+    subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0',*(['-filter:a','atempo=%s'%(os.environ.get('KA_TEMPO','0.96') if lang=='ka' else os.environ.get('FR_TEMPO','0.95'))] if (float(os.environ.get('KA_TEMPO','0.96') if lang=='ka' else os.environ.get('FR_TEMPO','0.95'))!=1.0) else []),'-c:a','aac','-b:a','48k' if lang=='ka' else '32k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1('|'.join(fin(t) for _,t in ps0).encode()).hexdigest()[:12]
     return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':lang})

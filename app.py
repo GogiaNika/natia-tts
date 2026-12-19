@@ -25,7 +25,10 @@ def get_tts(lang='ka'):
     return _T[_key]
 SEG={}
 CP=float(os.environ.get('KA_CP','0.22'))
-def split_ph(t):
+def split_ph(t,coarse=False):
+    if coarse:
+        _c=[p.strip() for p in re.split(r'(?<=[.?!])\s+',t) if p.strip()]
+        return _c or [t]
     # split a Georgian sentence into short phrases (after , ; :) so the voice never rushes through a long one and skips letters
     ps=[p.strip() for p in re.split(r'(?<=[,;:.?!])\s+',t) if p.strip()]
     out=[]
@@ -454,7 +457,7 @@ async def tts(req:Request):
     for pi_,(kk,t) in enumerate(ps):
         _ft=fin(t)
         if lang=='ka' and b.get('kfix',1):_ft=_ft.replace('კილომეტრ','კილო მეტრ').replace(' კილო მეტრ',', კილო მეტრ')
-        cs=split_ph(_ft) if (lang=='ka' and not b.get('legacy')) else [_ft]
+        cs=split_ph(_ft,bool(b.get('whole'))) if (lang=='ka' and not b.get('legacy')) else [_ft]
         hasnum=lang=='ka' and not b.get('legacy') and bool(re.search(r'\d',ps0[pi_][1] if pi_<len(ps0) else t))
         for ci,c in enumerate(cs):
             SR,a=seg(lang,c,hasnum and ('კილო მეტრ' not in c),b.get('legacy') or False);ch.append(a)

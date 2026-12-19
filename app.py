@@ -365,7 +365,7 @@ async def tts2_core(b):
     SR=22050;ch=[]
     if voice.startswith('gemini') and os.environ.get('GEM_ALL','1')=='1':
         gv=voice.split(':',1)[1] if ':' in voice else 'Kore';gsp=float(os.environ.get('GEM_SPEED','1.0'))
-        alltxt='\n\n'.join(KA.fin(halves(strip_paren(t))) for kk,t in ps)
+        alltxt=' '.join(KA.fin(halves(strip_paren(t))) for kk,t in ps)
         try:w=await asyncio.to_thread(gem_wav,alltxt,gv)
         except Exception as e:raise HTTPException(502,'gemini: '+str(e)[:250])
         ch.append(stretch_pcm(trim_sil(wav_to_pcm(w,SR),SR),SR,gsp));ch.append(np.zeros(int(SR*0.2),dtype=np.int16));ps=[]

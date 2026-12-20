@@ -454,6 +454,7 @@ async def tts(req:Request):
     if not ps:raise HTTPException(400,'no text')
     if len(ps)>40:raise HTTPException(400,'too long')
     ps=[(kk,halves(strip_paren(t))) for kk,t in ps] if lang=='ka' else ps   # drop (GPS) / („AAC“) etc. BEFORE Gemini can transliterate it
+    if lang=='fr':ps=[(kk,(re.sub(r'\s*\([^)]*\)','',t).strip() or t)) for kk,t in ps]   # French voice never reads text in parentheses
     ps0=ps
     if lang=='ka' and b.get('norm') and os.environ.get('GNORM','0')=='1':
         try:

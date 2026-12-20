@@ -275,9 +275,10 @@ def c_voice_id():
         if not pick:raise RuntimeError('no cartesia ka voices')
         vid=pick[0]['id']
     _CV['id']=vid;return vid
+CEMO=[None]
 def cartesia_mp3(text,vid=None):
     nw=len(re.findall(r'[ა-ჰ]+',text));spd=float(os.environ.get('CARTESIA_SHORT','0.72')) if (nw<=2 and not text.startswith('პასუხი')) else float(os.environ.get('CARTESIA_SPEED','0.95'))
-    body=json.dumps({'model_id':CMODEL,'transcript':text,'voice':{'id':vid or c_voice_id()},'language':'ka','output_format':{'container':'mp3','sample_rate':44100,'bit_rate':128000},'generation_config':{'speed':spd}}).encode()
+    body=json.dumps({'model_id':CMODEL,'transcript':text,'voice':{'id':vid or c_voice_id()},'language':'ka','output_format':{'container':'mp3','sample_rate':44100,'bit_rate':128000},'generation_config':dict({'speed':spd},**({'emotion':CEMO[0]} if CEMO[0] else {}))}).encode()
     rq=urllib.request.Request('https://api.cartesia.ai/tts/bytes',data=body,headers=c_hdr())
     try:return urllib.request.urlopen(rq,timeout=60).read()
     except urllib.error.HTTPError as e:raise RuntimeError('cartesia %s %s'%(e.code,e.read()[:200].decode('utf8','ignore')))
@@ -438,6 +439,7 @@ def strip_paren(t):
 async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
     b=await req.json();q=b.get('q') or {}
+    CEMO[0]=b.get('cemo') or os.environ.get('CARTESIA_EMOTION') or None
     NZ[0]=(float(b['ns']),float(b.get('nw',0.5))) if b.get('ns') is not None else None
     q.setdefault('g',[])
     for g in q['g']:g.setdefault('o',[])

@@ -403,6 +403,7 @@ async def tts2_core(b):
                 if os.environ.get('C_LIM','1')=='1' and ii_<len(sub) and len(re.findall(r'[ა-ჰ]+',sub[ii_]))<=2:p=soft_limit(p,SR)
                 out_.append(p);out_.append(np.zeros(int(SR*CP),dtype=np.int16))
             ch.append(np.concatenate(out_[:-1]));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16));continue
+        txt=re.sub(r'^(პასუხი [ა-ჰ]+), ',r'\1 - ',txt)   # edge voices: small audible pause after the answer label
         try:mp3=await asyncio.to_thread(edge_mp3,txt,voice,rate)
         except Exception as e:raise HTTPException(502,('cartesia: ' if voice.startswith('cartesia') else 'edge-tts: ')+str(e)[:200])
         if len(mp3)<500:raise HTTPException(502,'edge-tts: empty audio')

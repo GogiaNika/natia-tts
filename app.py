@@ -411,7 +411,7 @@ async def tts2_core(b):
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
     arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
-    subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0','-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
+    subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0']+((['-af','asetrate=22050*1.05,aresample=22050,atempo=0.952,equalizer=f=3500:t=h:w=1500:g=3,loudnorm=I=-16']) if voice=='ka-GE-EkaNeural' else [])+['-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
     return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-','X-F0':F0LOG[0] or '-'})

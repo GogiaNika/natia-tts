@@ -439,7 +439,7 @@ def strip_paren(t):
 async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
     b=await req.json();q=b.get('q') or {}
-    CEMO[0]=b.get('cemo') or os.environ.get('CARTESIA_EMOTION') or None
+    CEMO[0]=b.get('cemo') or os.environ.get('CARTESIA_EMOTION') or ('neutral' if b.get('voice')=='khatia' else None)
     NZ[0]=(float(b['ns']),float(b.get('nw',0.5))) if b.get('ns') is not None else None
     q.setdefault('g',[])
     for g in q['g']:g.setdefault('o',[])

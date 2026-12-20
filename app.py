@@ -288,9 +288,11 @@ async def cvoices(req:Request):
     if not CKEY:raise HTTPException(503,'CARTESIA_KEY not set')
     try:return await asyncio.to_thread(c_voices)
     except Exception as e:raise HTTPException(502,str(e)[:300])
-GSTYLE=os.environ.get('GEM_STYLE','Natural everyday conversational tone, relaxed, pleasant and authentic')
+GST=[None]
+GSTYLE_D=os.environ.get('GEM_STYLE','Natural everyday conversational tone, relaxed, pleasant and authentic')
 GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts']
 def gem_wav(text,voice='Kore'):
+    GSTYLE=GST[0] or GSTYLE_D
     import base64,time
     errs=[]
     def b_int(m,st):
@@ -439,6 +441,7 @@ def strip_paren(t):
 async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
     b=await req.json();q=b.get('q') or {}
+    GST[0]=b.get('gstyle') or None
     CEMO[0]=b.get('cemo') or os.environ.get('CARTESIA_EMOTION') or ('neutral' if b.get('voice')=='khatia' else None)
     NZ[0]=(float(b['ns']),float(b.get('nw',0.5))) if b.get('ns') is not None else None
     q.setdefault('g',[])

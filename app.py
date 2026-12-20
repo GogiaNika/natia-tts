@@ -289,7 +289,7 @@ async def cvoices(req:Request):
     try:return await asyncio.to_thread(c_voices)
     except Exception as e:raise HTTPException(502,str(e)[:300])
 GST=[None]
-GSTYLE_D=os.environ.get('GEM_STYLE','Clear, calm, slow and deliberate, like a driving-exam announcer reading a test question. Pause distinctly between sentences and answers.')
+GSTYLE_D=os.environ.get('GEM_STYLE','Natural, clear and fluent, with a calm steady pace. Read words smoothly as a whole with natural flowing rhythm; never spell out or break words into syllables.')
 GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts']
 def gem_wav(text,voice='Kore'):
     GSTYLE=GST[0] or GSTYLE_D

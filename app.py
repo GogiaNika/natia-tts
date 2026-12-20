@@ -357,6 +357,28 @@ async def tts2(req:Request):
     # experimental: same input as /tts, but voiced by Microsoft Edge neural Georgian voices (ka-GE-EkaNeural / ka-GE-GiorgiNeural)
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
     return await tts2_core(await req.json())
+def shorten_pauses(a,sr,frac=0.28,minlen=0.30):
+    # Gemini voices: long pauses are shortened by ~28% (owner choice 2026-12-20)
+    try:
+        fr=int(0.01*sr);n=len(a)//fr
+        if n<10:return a
+        rms=np.array([np.sqrt(np.mean(a[i*fr:(i+1)*fr].astype(np.float64)**2)) for i in range(n)])
+        sil=rms<(10**(-33/20)*32768*0.7);out=[];i=0
+        while i<n:
+            j=i
+            if sil[i]:
+                while j<n and sil[j]:j+=1
+                if i>0 and j<n and (j-i)*0.01>minlen:
+                    cut=int((j-i)*frac);st=i+((j-i)-cut)//2
+                    out.append(a[i*fr:st*fr]);out.append(a[(st+cut)*fr:j*fr])
+                else:out.append(a[i*fr:j*fr])
+            else:
+                while j<n and not sil[j]:j+=1
+                out.append(a[i*fr:j*fr])
+            i=j
+        out.append(a[n*fr:])
+        return np.concatenate(out).astype(np.int16)
+    except Exception:return a
 async def tts2_core(b):
     q=b.get('q') or {}
     q.setdefault('g',[])
@@ -412,6 +434,7 @@ async def tts2_core(b):
         if len(mp3)<500:raise HTTPException(502,'edge-tts: empty audio')
         ch.append(trim_sil(mp3_to_pcm(mp3,SR),SR));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
+    if voice.startswith('gemini'):arr=shorten_pauses(arr,SR)
     arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0']+((['-af','asetrate=22050*1.05,aresample=22050,atempo=0.952,equalizer=f=3500:t=h:w=1500:g=3,loudnorm=I=-16']) if voice=='ka-GE-EkaNeural' else [])+['-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)

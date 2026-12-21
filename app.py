@@ -1,4 +1,4 @@
-import os,re,subprocess,tempfile,hashlib,threading,json,asyncio,urllib.request,urllib.error
+import io,wave,os,re,subprocess,tempfile,hashlib,threading,json,asyncio,urllib.request,urllib.error
 import numpy as np
 from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import Response,JSONResponse
@@ -60,6 +60,20 @@ def fit_rate(lang,text,arr,sr,k=1.0):
     except Exception:return arr
 def seg(lang,text,num=False,legacy=False):
     h=lang+hid(text)+('n' if num else '')+(('L%s'%legacy) if legacy else '')+(str(NZ[0]) if (NZ[0] and lang=='ka') else '')
+    if lang=='fr' and not legacy and os.environ.get('FR_SPACE_URL') and os.environ.get('FR_SPACE_KEY'):
+        hh='S'+h
+        if hh in SEG:return SEG[hh]
+        try:
+            _rq=urllib.request.Request(os.environ['FR_SPACE_URL'].rstrip('/')+'/speak',data=json.dumps({'text':text,'speed':1.0}).encode(),headers={'Content-Type':'application/json','x-key':os.environ['FR_SPACE_KEY']})
+            _w=urllib.request.urlopen(_rq,timeout=float(os.environ.get('FR_SPACE_TIMEOUT','90'))).read()
+            with wave.open(io.BytesIO(_w)) as _wf:
+                _sr=_wf.getframerate();_pc=np.frombuffer(_wf.readframes(_wf.getnframes()),dtype=np.int16).copy()
+            if len(_pc):
+                SEG[hh]=(_sr,_pc)
+                if len(SEG)>400:SEG.pop(next(iter(SEG)))
+                return SEG[hh]
+        except Exception as _e:
+            print('FR space failed, fallback to local:',str(_e)[:120],flush=True)
     if h not in SEG:
         with lock:
             a=get_tts(lang).generate(text,sid=0,speed=1.0)

@@ -36,7 +36,7 @@ def norm(s):
     x=str(s)
     x=re.sub(r'\((?:s|nt|ent|e|es|x|aux|ne)\)','',x)
     x=re.sub(r'(\d)m(\d{2})\b',r'\1 mètres \2',x)
-    x=re.sub(r'(?<=[A-Za-zéèêàùçôîïâëû])/(?=[A-Za-zéèêàùçôîïâëû])',' ou ',x)
+    x=re.sub(r'(?<=[A-Za-zéèêàùçôîïâëû]{4})/(?=[A-Za-zéèêàùçôîïâëû]{4})',' ou ',x)
     x=re.sub(r'\s+/\s+',', ',x)
     if x==x.upper() and len(re.findall(r'[A-ZÉÈÀ]{2,}',x))>=3: x=x.lower()
     x=x.replace('NOx','oxydes d\'azote')

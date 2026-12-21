@@ -16,7 +16,7 @@ def parts_of(q):
     if q.get('fr'): items.append(('q',q['fr']))
     for g in q.get('g',[]):
         if g.get('sub'): items.append(('s',g['sub'][0]))
-        for o in g.get('o',[]): items.append(('a','Réponse '+o[0]));items.append(('o',o[1]))
+        for o in g.get('o',[]): items.append(('o','Réponse '+o[0]+', '+o[1]))
     return items
 def fin(t):
     n=norm(t);return n if n.endswith(('.','?','!')) else n+'.'

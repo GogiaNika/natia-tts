@@ -16,12 +16,32 @@ PRE=[(r'(\d+)\s*/\s*(\d+)(?:e|ème|eme)?(?![\d°\w])',r'\1 sur \2',0),(r'tours\s
 (r'(\d)\s*cl\b',r'\1 centilitres',re.I),(r'(\d)\s*ml\b',r'\1 millilitres',re.I),(r'(\d)\s*s\b(?![\'’\w])',r'\1 secondes',0),
 (r'(\d)\s*€',r'\1 euros',0),(r'€',' euros',0),(r'\s*\+\s*',' plus ',0),(r'…',', ',0),(r'\bAFIL\b','a fil',0),
 (r'\b(SMS|GPS|AAC|BEA|ABR|PLS|CEPC|GPL|AFU|PV|VTC|PTRA|SUV|TVA|CE|UE|PMR|VL|PL)\b',lambda m:' '.join(m.group(1)),0)]
+WORDAC={'VRAI','FAUX','ISOFIX','STOP','TAXI','BUS','PARKING','SAMU','SMUR','AFIL','OTAN','UNESCO','AdBlue','OUI','NON','SOS','OK'}
+SPELL=' '.join
+PRE2=[(r'(\d+)\s*h\s*(\d{1,2})\b(?!\s*(?:min|mn))',r'\1 heures \2',0),
+(r'\bkm\s*²','kilomètres carrés',0),(r'(\d)\s*m²',r'\1 mètres carrés',0),(r'(\d)\s*m³',r'\1 mètres cubes',0),(r'(\d)\s*cm³',r'\1 centimètres cubes',0),(r'‰',' pour mille',0),
+(r'l\s*/\s*100\s*km','litres aux cent kilomètres',re.I),(r'g\s*/\s*km','grammes par kilomètre',re.I),(r'\bm\s*/\s*s\b','mètres par seconde',0),(r'\bkm\s*/\s*l\b','kilomètres par litre',re.I),(r'\b(?:tr|t)\s*/\s*min\b','tours par minute',re.I),
+(r'(\d)\s*kWh\b',r'\1 kilowattheures',re.I),(r'(\d)\s*kW\b',r'\1 kilowatts',re.I),(r'(\d)\s*dB\b',r'\1 décibels',re.I),(r'(\d)\s*Hz\b',r'\1 hertz',re.I),(r'(\d)\s*mm\b',r'\1 millimètres',re.I),(r'(\d)\s*dl\b',r'\1 décilitres',re.I),(r'(\d)\s*hl\b',r'\1 hectolitres',re.I),(r'(\d)\s*mg\b(?!\s*/)',r'\1 milligrammes',re.I),(r'(\d)\s*g\b(?!\s*/)',r'\1 grammes',0),(r'(\d)\s*(?:CV|cv)\b',r'\1 chevaux',0),(r'(\d)\s*bars?\b',r'\1 bars',re.I),(r'(\d)\s*V\b',r'\1 volts',0),(r'(\d)\s*W\b',r'\1 watts',0),(r'(\d)\s*A\b(?![a-zé])',r'\1 ampères',0),(r'(\d)\s*ha\b',r'\1 hectares',0),(r'(\d)\s*(?:jrs?|j)\b',r'\1 jours',0),(r'(\d)\s*sec\b',r'\1 secondes',re.I),
+(r'\betc\.','et cetera',re.I),(r'\bc\.-à-d\.','c\'est-à-dire',re.I),(r'\bcf\.','voir',re.I),(r'\bex\.','par exemple',re.I),(r'\benv\.','environ',re.I),(r'\bmax\.','maximum',re.I),(r'\bapprox\.','approximativement',re.I),(r'\bqqch\b','quelque chose',re.I),(r'\bqqn\b','quelqu\'un',re.I),(r'\bM\.(?=\s)','monsieur',0),(r'\bMme\b','madame',0),(r'\bMlle\b','mademoiselle',0),(r'\bDr\.?(?=\s)','docteur',0),(r'\bMgr\b','monseigneur',0),(r'\bart\.(?=\s)','article',re.I),(r'\bn°','numéro',re.I),(r'\bN°\s*','numéro ',0),(r'\bvs\b','contre',0),(r'\s*&\s*',' et ',0),(r'\s*=\s*',' égale ',0),(r'\s*≥\s*',' supérieur ou égal à ',0),(r'\s*≤\s*',' inférieur ou égal à ',0),(r'\s*>\s*',' supérieur à ',0),(r'\s*<\s*',' inférieur à ',0),(r'\b4\s*[x×]\s*4\b','quatre quatre',0),
+(r'\b(PTAC|PTRA|PTC|PV|VL|PL|VTC|VUL|TC|ABS|ESP|ASR|AFU|ZFE|ADAS|GPS|BEA|CEPC|PLS|GPL|GNV|SMS|AAC|BSR|ETM|CSR|FIMO|FCO|ONISR|DDT|ANTS|ASSR|APER|SIV|VIN|CNI|CT|FAP|EGR|LED|USB|TV|DVD|GSM|PMR|SUV|TVA|CE|UE|ABR|CRS|RN|RD|EDC|VHR|VE|HC|CO|TPMS)\b',lambda m:' '.join(m.group(1)),0),
+(r'\bCO2\b','C O deux',0),(r'\b([A-Z])(\d{1,3})\b',r'\1 \2',0),(r'\b(SP|RN|RD|DN)\s*(\d+)',lambda m:' '.join(m.group(1))+' '+m.group(2),0)]
+SING=r'(heures|minutes|secondes|mètres|kilomètres|centimètres|millimètres|litres|kilogrammes|grammes|tonnes|euros|centilitres|millilitres|kilowatts|décibels|jours|ampères|volts|watts|hectares)'
+def _generic_caps(x):
+    def f(m):
+        w=m.group(0)
+        if w in WORDAC or re.fullmatch(r'[IVXLCDM]+',w) or len(w)<2 or len(w)>6:return w
+        return ' '.join(w)
+    return re.sub(r'\b[A-Z]{2,6}\b',f,x)
 def norm(s):
     x=str(s)
+    if x==x.upper() and len(re.findall(r'[A-ZÉÈÀ]{2,}',x))>=3: x=x.lower()
+    x=x.replace('NOx','oxydes d\'azote')
     for r,v,f in PRE: x=re.sub(r,v,x,flags=f)
+    for r,v,f in PRE2: x=re.sub(r,v,x,flags=f)
     x=re.sub(r'\b(\d+)(ère|ere|re|er|ers|nde|nd|de|ème|eme|e)\b',_ord,x,flags=re.I)
     for r,v,f in ABBR: x=re.sub(r,v,x,flags=f)
-    if x==x.upper() and re.search(r'[A-ZÉÈÀ]{4,}',x): x=x.lower()
+    x=re.sub(r'\b([01])\s+'+SING+r'\b',lambda m:m.group(1)+' '+m.group(2)[:-1],x)
+    x=_generic_caps(x)
     return x.strip()
 def hid(t): return hashlib.sha1(t.encode()).hexdigest()[:12]
 

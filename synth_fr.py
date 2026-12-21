@@ -12,7 +12,7 @@ def _ord(m):
     if n==2 and suf=='nd':return 'second'
     if n in ORD:return ORD[n]
     return '%dième'%n
-PRE=[(r'(\d+)\s*/\s*(\d+)\s*(?:e|ème|eme)?(?![\d°])',r'\1 sur \2',0),(r'tours\s*/\s*min(?:ute)?s?\b','tours par minute',re.I),
+PRE=[(r'(\d+)\s*/\s*(\d+)(?:e|ème|eme)?(?![\d°\w])',r'\1 sur \2',0),(r'tours\s*/\s*min(?:ute)?s?\b','tours par minute',re.I),
 (r'(\d)\s*cl\b',r'\1 centilitres',re.I),(r'(\d)\s*ml\b',r'\1 millilitres',re.I),(r'(\d)\s*s\b(?![\'’\w])',r'\1 secondes',0),
 (r'(\d)\s*€',r'\1 euros',0),(r'€',' euros',0),(r'\s*\+\s*',' plus ',0),(r'…',', ',0),(r'\bAFIL\b','a fil',0),
 (r'\b(SMS|GPS|AAC|BEA|ABR|PLS|CEPC|GPL|AFU|PV|VTC|PTRA|SUV|TVA|CE|UE|PMR|VL|PL)\b',lambda m:' '.join(m.group(1)),0)]

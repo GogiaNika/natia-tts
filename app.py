@@ -498,7 +498,7 @@ async def fr_voice_core(q,voice):
     if voice.startswith('gemini'):arr=shorten_pauses(arr,SR)
     arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
-    subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0','-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
+    subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0',*(['-filter:a','atempo=0.96'] if not voice.startswith('gemini') else []),'-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('f|'+voice+'|'+'|'.join(FR.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
     return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Lang':'fr','X-Engine':'frv'})

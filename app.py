@@ -460,6 +460,33 @@ def halves(t):
 def strip_paren(t):
     # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud
     return re.sub(r'\s*\(\s*[„"“]?[A-Za-z0-9₂ .\-]{2,24}[“"”]?\s*\)','',t) if isinstance(t,str) else t
+FRV={'fr_denise':'fr-FR-DeniseNeural','fr_henri':'fr-FR-HenriNeural','fr_vivienne':'fr-FR-VivienneMultilingualNeural','fr_remy':'fr-FR-RemyMultilingualNeural','fr_eloise':'fr-FR-EloiseNeural','fr_kore':'gemini:Kore','fr_charon':'gemini:Charon','fr_zephyr':'gemini:Zephyr'}
+async def fr_voice_core(q,voice):
+    q.setdefault('g',[])
+    for g in q['g']:g.setdefault('o',[])
+    ps=[(kk,(re.sub(r'\s*\([^)]*\)','',t).strip() or t)) for kk,t in FR.parts_of(q)]
+    if not ps:raise HTTPException(400,'no text')
+    SR=22050;ch=[]
+    if voice.startswith('gemini'):
+        gv=voice.split(':',1)[1];txt=' '.join(FR.fin(t) for _,t in ps)
+        GST[0]="Clear, calm, natural French, like an experienced driving-exam reader: steady measured pace, distinct short pauses between the question and each answer, never rushed."
+        try:w=await asyncio.to_thread(gem_wav,txt,gv)
+        except Exception as e:raise HTTPException(502,'gemini: '+str(e)[:250])
+        finally:GST[0]=None
+        ch.append(trim_sil(wav_to_pcm(w,SR),SR));ch.append(np.zeros(int(SR*0.2),dtype=np.int16))
+    else:
+        for kk,t in ps:
+            try:mp3=await asyncio.to_thread(edge_mp3,FR.fin(t),voice,'-5%')
+            except Exception as e:raise HTTPException(502,'edge-tts: '+str(e)[:200])
+            ch.append(trim_sil(mp3_to_pcm(mp3,SR),SR));ch.append(np.zeros(int(SR*PAUSE[kk]*(1.3 if kk in 'qso' else 1.0)),dtype=np.int16))
+    arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
+    if voice.startswith('gemini'):arr=shorten_pauses(arr,SR)
+    arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
+    with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
+    subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0','-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
+    data=open(out,'rb').read();os.unlink(out)
+    h=hashlib.sha1(('f|'+voice+'|'+'|'.join(FR.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Lang':'fr','X-Engine':'frv'})
 @app.post('/tts')
 async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
@@ -472,6 +499,7 @@ async def tts(req:Request):
     lang='fr' if b.get('lang')=='fr' else 'ka'
     if lang=='ka' and b.get('voice') in ('eka','giorgi','tornike','sandro','khatia','ketevan','nino','tamari'):
         return await tts2_core({'q':q,'voice':{'eka':'ka-GE-EkaNeural','giorgi':'ka-GE-GiorgiNeural','nino':'gemini:Kore','tamari':'gemini:Zephyr','tornike':'cartesia','sandro':'cartesia:feecae48-b6de-4ad8-b199-388acfd5dc48','khatia':'cartesia:c585af93-f9ba-42b8-9b5d-2a03c0b5cc51','ketevan':'cartesia:69698d61-9d25-424b-97de-871e62c59da6'}[b['voice']],'rate':{'eka':'-5%','giorgi':'+0%'}.get(b['voice'],'+6%')})
+    if lang=='fr' and b.get('voice') in FRV:return await fr_voice_core(q,FRV[b['voice']])
     M_=FR if lang=='fr' else KA
     ps=M_.parts_of(q);fin=M_.fin
     if not ps:raise HTTPException(400,'no text')

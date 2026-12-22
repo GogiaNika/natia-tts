@@ -9,7 +9,7 @@ M='/opt/natia';MF='/opt/siwis'
 KEY=os.environ.get('TTS_KEY','')
 PAUSE={'q':.55,'s':.45,'a':.12,'o':.6}
 app=FastAPI()
-app.add_middleware(CORSMiddleware,allow_origins=['*'],allow_methods=['*'],allow_headers=['*'],expose_headers=['X-Hash','X-Dur','X-Parts','X-Lang','X-Gk'])
+app.add_middleware(CORSMiddleware,allow_origins=['*'],allow_methods=['*'],allow_headers=['*'],expose_headers=['X-Hash','X-Dur','X-Parts','X-Lang','X-Gk','X-Gm'])
 os.makedirs('/tmp/seg',exist_ok=True)
 lock=threading.Semaphore(1)
 _T={}
@@ -485,7 +485,7 @@ async def tts2_core(b):
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0']+((['-af','asetrate=22050*1.05,aresample=22050,atempo=0.952,equalizer=f=3500:t=h:w=1500:g=3,loudnorm=I=-16']) if voice=='ka-GE-EkaNeural' else [])+['-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
-    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-','X-Gt':('|'.join(GT) or '-')[:500],'X-Gk':GKUSED[0] or '-','X-F0':F0LOG[0] or '-'})
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-','X-Gt':('|'.join(GT) or '-')[:500],'X-Gk':GKUSED[0] or '-','X-Gm':(GEM_OK[0] or '-').split(' ')[0],'X-F0':F0LOG[0] or '-'})
 def soft_limit(p,sr):
     # gently tame loud vowel peaks of very short phrases ("დიახ"), then restore the original loudness
     try:
@@ -531,7 +531,7 @@ async def fr_voice_core(q,voice):
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0',*(['-filter:a','atempo=0.96'] if not voice.startswith('gemini') else []),'-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('f|'+voice+'|'+'|'.join(FR.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
-    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Lang':'fr','X-Engine':'frv','X-Gk':GKUSED[0] or '-'})
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Lang':'fr','X-Engine':'frv','X-Gk':GKUSED[0] or '-','X-Gm':(GEM_OK[0] or '-').split(' ')[0]})
 @app.post('/tts')
 async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
@@ -539,6 +539,7 @@ async def tts(req:Request):
     GST[0]=b.get('gstyle') or None
     GKMODE[0]=b.get('gkey') if b.get('gkey') in ('free','paid') else 'auto';GKUSED[0]=''
     GM[0]=b.get('gmodel') or None
+    GEM_OK[0]=''
     CEMO[0]=b.get('cemo') or os.environ.get('CARTESIA_EMOTION') or ('neutral' if b.get('voice')=='khatia' else None)
     NZ[0]=(float(b['ns']),float(b.get('nw',0.5))) if b.get('ns') is not None else None
     q.setdefault('g',[])
@@ -576,6 +577,13 @@ async def tts(req:Request):
     h=hashlib.sha1('|'.join(fin(t) for _,t in ps0).encode()).hexdigest()[:12]
     return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':lang})
 
+from fastapi.responses import JSONResponse
+@app.exception_handler(RuntimeError)
+async def _rt_err(request,exc):
+    m=str(exc)
+    if GM[0] and re.search(r'429|daily|quick-fail|RESOURCE_EXHAUSTED',m,re.I):
+        return JSONResponse({'detail':'limit: '+GM[0]},status_code=429,headers={'Access-Control-Allow-Origin':'*'})
+    return JSONResponse({'detail':m[:300]},status_code=500,headers={'Access-Control-Allow-Origin':'*'})
 @app.post('/gtts')
 async def gtts(req:Request):
     # experimental: Gemini TTS probe. body {text, voice, model, api:'int'|'gen'}

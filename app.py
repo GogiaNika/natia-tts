@@ -263,8 +263,12 @@ async def asr(req:Request):
     b=await req.json();d=b.get('aud') or '';mime=b.get('mime') or 'audio/mp3'
     if not isinstance(d,str) or len(d)<100 or len(d)>8_000_000:raise HTTPException(400,'bad audio')
     return await asyncio.to_thread(gasr,d,mime)
+RAWS=[False]
 def edge_mp3(text,voice,rate):
     import edge_tts
+    import edge_tts.communicate as _ec
+    if not hasattr(_ec,'_ESC0'):_ec._ESC0=_ec.escape
+    _ec.escape=(lambda x:x) if RAWS[0] else _ec._ESC0   # test mode only: allow raw SSML tags in text
     async def go():
         c=edge_tts.Communicate(text,voice,rate=rate);buf=b''
         async for ch in c.stream():
@@ -552,6 +556,7 @@ async def tts(req:Request):
     GST[0]=b.get('gstyle') or None
     GKMODE[0]=b.get('gkey') if b.get('gkey') in ('free','paid') else 'auto';GKUSED[0]=''
     GM[0]=b.get('gmodel') or None
+    RAWS[0]=bool(b.get('rawssml'))
     GEM_OK[0]=''
     CEMO[0]=b.get('cemo') or os.environ.get('CARTESIA_EMOTION') or ('neutral' if b.get('voice')=='khatia' else None)
     NZ[0]=(float(b['ns']),float(b.get('nw',0.5))) if b.get('ns') is not None else None

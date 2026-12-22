@@ -305,7 +305,7 @@ async def cvoices(req:Request):
 GST=[None]
 GM=[None]
 GSTYLE_D=os.environ.get('GEM_STYLE','Natural, clear and fluent, with a calm steady pace. Read words smoothly as a whole with natural flowing rhythm; never spell out or break words into syllables.')
-GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts','gemini-3.1-flash-tts-preview','gemini-2.5-pro-preview-tts']
+GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts','gemini-3.1-flash-tts-preview','gemini-2.5-flash-preview-tts','gemini-2.5-pro-preview-tts']
 GKMODE=['auto'];GKUSED=['']
 def _as_wav(b):
     # some Gemini TTS models (e.g. 3.1 preview) return raw 24 kHz 16-bit mono PCM instead of WAV: wrap it so ffmpeg can read it

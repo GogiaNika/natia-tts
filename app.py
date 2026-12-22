@@ -9,7 +9,7 @@ M='/opt/natia';MF='/opt/siwis'
 KEY=os.environ.get('TTS_KEY','')
 PAUSE={'q':.55,'s':.45,'a':.12,'o':.6}
 app=FastAPI()
-app.add_middleware(CORSMiddleware,allow_origins=['*'],allow_methods=['*'],allow_headers=['*'],expose_headers=['X-Hash','X-Dur','X-Parts','X-Lang'])
+app.add_middleware(CORSMiddleware,allow_origins=['*'],allow_methods=['*'],allow_headers=['*'],expose_headers=['X-Hash','X-Dur','X-Parts','X-Lang','X-Gk'])
 os.makedirs('/tmp/seg',exist_ok=True)
 lock=threading.Semaphore(1)
 _T={}
@@ -306,13 +306,18 @@ GST=[None]
 GM=[None]
 GSTYLE_D=os.environ.get('GEM_STYLE','Natural, clear and fluent, with a calm steady pace. Read words smoothly as a whole with natural flowing rhythm; never spell out or break words into syllables.')
 GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts']
+GKMODE=['auto'];GKUSED=['']
 def gem_wav(text,voice='Kore',fr=False):
-    # French voices may use a separate (free) key GEMINI_KEY_FR first; on quota errors fall back to the main key
-    k2=os.environ.get('GEMINI_KEY_FR','')
-    if fr and k2 and k2!=GKEY:
-        try:return _gem_wav(text,voice,k2,True)
-        except Exception as _e:print('GEMINI_KEY_FR failed, using main key:',str(_e)[:120],flush=True)
-    return _gem_wav(text,voice,GKEY,False)
+    # French: free key first (mode auto), only free (mode free) or only main/paid key (mode paid). Georgian always main key.
+    k2=os.environ.get('GEMINI_KEY_FR','');mode=GKMODE[0] if fr else 'paid'
+    if fr and mode=='free' and not (k2 and k2!=GKEY):raise RuntimeError('free key (GEMINI_KEY_FR) is not set')
+    if fr and k2 and k2!=GKEY and mode!='paid':
+        try:
+            w=_gem_wav(text,voice,k2,True);GKUSED[0]='free';return w
+        except Exception as _e:
+            if mode=='free':raise RuntimeError('free key limit: '+str(_e)[:120])
+            print('GEMINI_KEY_FR failed, using main key:',str(_e)[:120],flush=True)
+    w=_gem_wav(text,voice,GKEY,False);GKUSED[0]='paid';return w
 GT=[]
 MCD={}
 def _gem_wav(text,voice,KEY,quick):
@@ -416,7 +421,7 @@ async def tts2_core(b):
     q.setdefault('g',[])
     for g in q['g']:g.setdefault('o',[])
     voice=b.get('voice') or 'ka-GE-EkaNeural';rate=b.get('rate') or '+0%'
-    ps=KA.parts_of(q);GT.clear()
+    ps=KA.parts_of(q);GT.clear();GKUSED[0]='paid'
     if voice.startswith('gemini'):ps=[(kk,re.sub(r'\s*:\s*$','.',t) if kk in ('q','s') and isinstance(t,str) else t) for kk,t in ps]  # colon at end of the question read as rising question intonation
     if not ps:raise HTTPException(400,'no text')
     if len(ps)>40:raise HTTPException(400,'too long')
@@ -473,7 +478,7 @@ async def tts2_core(b):
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0']+((['-af','asetrate=22050*1.05,aresample=22050,atempo=0.952,equalizer=f=3500:t=h:w=1500:g=3,loudnorm=I=-16']) if voice=='ka-GE-EkaNeural' else [])+['-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
-    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-','X-Gt':('|'.join(GT) or '-')[:500],'X-F0':F0LOG[0] or '-'})
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-','X-Gt':('|'.join(GT) or '-')[:500],'X-Gk':GKUSED[0] or '-','X-F0':F0LOG[0] or '-'})
 def soft_limit(p,sr):
     # gently tame loud vowel peaks of very short phrases ("დიახ"), then restore the original loudness
     try:
@@ -519,12 +524,13 @@ async def fr_voice_core(q,voice):
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0',*(['-filter:a','atempo=0.96'] if not voice.startswith('gemini') else []),'-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('f|'+voice+'|'+'|'.join(FR.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
-    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Lang':'fr','X-Engine':'frv'})
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Lang':'fr','X-Engine':'frv','X-Gk':GKUSED[0] or '-'})
 @app.post('/tts')
 async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
     b=await req.json();q=b.get('q') or {}
     GST[0]=b.get('gstyle') or None
+    GKMODE[0]=b.get('gkey') if b.get('gkey') in ('free','paid') else 'auto';GKUSED[0]=''
     GM[0]=b.get('gmodel') or None
     CEMO[0]=b.get('cemo') or os.environ.get('CARTESIA_EMOTION') or ('neutral' if b.get('voice')=='khatia' else None)
     NZ[0]=(float(b['ns']),float(b.get('nw',0.5))) if b.get('ns') is not None else None

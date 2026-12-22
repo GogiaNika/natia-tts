@@ -307,6 +307,10 @@ GM=[None]
 GSTYLE_D=os.environ.get('GEM_STYLE','Natural, clear and fluent, with a calm steady pace. Read words smoothly as a whole with natural flowing rhythm; never spell out or break words into syllables.')
 GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts','gemini-3.1-flash-tts-preview']
 GKMODE=['auto'];GKUSED=['']
+def _gerr(e):
+    m=str(e)
+    if GM[0] and re.search(r'429|daily|limit|quick-fail|RESOURCE_EXHAUSTED',m,re.I):return HTTPException(429,'limit: '+GM[0])
+    return HTTPException(502,'gemini: '+m[:250])
 def _as_wav(b):
     # some Gemini TTS models (e.g. 3.1 preview) return raw 24 kHz 16-bit mono PCM instead of WAV: wrap it so ffmpeg can read it
     if b[:4] in (b'RIFF',b'RF64') or b[:4]==b'OggS' or b[:3]==b'ID3' or b[:2]==b'\xff\xfb':return b
@@ -441,7 +445,7 @@ async def tts2_core(b):
         gv=voice.split(':',1)[1] if ':' in voice else 'Kore';gsp=float(os.environ.get('GEM_SPEED','1.0'))
         alltxt=' '.join(KA.fin(halves(strip_paren(t))) for kk,t in ps)
         try:w=await asyncio.to_thread(gem_wav,alltxt,gv)
-        except Exception as e:raise HTTPException(502,'gemini: '+str(e)[:250])
+        except Exception as e:raise _gerr(e)
         ch.append(stretch_pcm(trim_sil(wav_to_pcm(w,SR),SR),SR,gsp));ch.append(np.zeros(int(SR*0.2),dtype=np.int16));ps=[]
     for kk,t in ps:
         txt=KA.fin(halves(strip_paren(t)))
@@ -451,7 +455,7 @@ async def tts2_core(b):
                 for ph in split_ph(txt):
                     w=await asyncio.to_thread(gem_wav,ph,gv)
                     pcs.append(trim_sil(wav_to_pcm(w,SR),SR));pcs.append(np.zeros(int(SR*CP/gsp),dtype=np.int16))
-            except Exception as e:raise HTTPException(502,'gemini: '+str(e)[:250])
+            except Exception as e:raise _gerr(e)
             ch.append(stretch_pcm(np.concatenate(pcs[:-1]),SR,gsp));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16));continue
         if voice.startswith('cartesia'):
             vid=voice.split(':',1)[1] if ':' in voice else None;sub=split_ph(txt);pcs=[]
@@ -520,7 +524,7 @@ async def fr_voice_core(q,voice):
         gv=voice.split(':',1)[1];txt=' '.join(FR.fin(t) for _,t in ps)
         GST[0]="Clear, calm, natural French, like an experienced driving-exam reader: steady measured pace, distinct short pauses between the question and each answer, never rushed."
         try:w=await asyncio.to_thread(gem_wav,txt,gv,True)
-        except Exception as e:raise HTTPException(502,'gemini: '+str(e)[:250])
+        except Exception as e:raise _gerr(e)
         finally:GST[0]=None
         ch.append(trim_sil(wav_to_pcm(w,SR),SR));ch.append(np.zeros(int(SR*0.2),dtype=np.int16))
     else:

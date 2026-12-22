@@ -344,7 +344,7 @@ def _gem_wav(text,voice,KEY,quick):
         return 'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,{'contents':[{'role':'user','parts':[p]}],'generationConfig':{'responseModalities':['AUDIO'],'speechConfig':{'voiceConfig':{'prebuiltVoiceConfig':{'voiceName':voice}}}}}
     for m in ([GM[0]] if GM[0] else GTTS_MODELS):
         if MCD.get((KEY[-4:],m),0)>time.time():errs.append(m+': daily limit (skipped)');continue
-        for name,bf,st in (('gen+style',b_gen,True),('int',b_int,False)):
+        for name,bf,st in (('gen+style',b_gen,True),('int+style',b_int,True),('int',b_int,False)):
           if MCD.get((KEY[-4:],m),0)>time.time():break
           for _try in (0,1):
             url,body=bf(m,st)

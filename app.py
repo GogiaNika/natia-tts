@@ -343,6 +343,9 @@ def _gem_wav(text,voice,KEY,quick):
         if st:item['speech_metadata']={'style':GSTYLE}
         return 'https://generativelanguage.googleapis.com/v1beta/interactions',{'model':m,'input':[{'type':'user_input','content':[item]}],'response_format':{'type':'audio'},'generation_config':{'speech_config':[{'voice':voice}]}}
     def b_pre(m,st):
+        if m.startswith('gemini-2.5-pro'):
+            item={'type':'text','text':'Read the text after the colon aloud exactly as written, with no added words, filler sounds, laughter, breaths or emotions. Speak in a calm, plain, everyday conversational voice with natural flat intonation and a steady brisk pace. Move from one sentence to the next without stopping, keeping the whole text as one continuous flow. '+(GST[0]+' ' if GST[0] else '')+'Text: '+text}
+            return 'https://generativelanguage.googleapis.com/v1beta/interactions',{'model':m,'input':[{'type':'user_input','content':[item]}],'response_format':{'type':'audio'},'generation_config':{'speech_config':[{'voice':voice}]}}
         item={'type':'text','text':'Read the text after the colon aloud exactly as written. Do not add any words, filler sounds, laughter, breaths or emotions, and do not read this instruction. Keep a neutral, even, matter-of-fact tone. '+(GST[0]+' ' if GST[0] else '')+'Text: '+text}
         return 'https://generativelanguage.googleapis.com/v1beta/interactions',{'model':m,'input':[{'type':'user_input','content':[item]}],'response_format':{'type':'audio'},'generation_config':{'speech_config':[{'voice':voice}]}}
     def b_gen(m,st):

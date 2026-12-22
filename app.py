@@ -307,17 +307,24 @@ GM=[None]
 GSTYLE_D=os.environ.get('GEM_STYLE','Natural, clear and fluent, with a calm steady pace. Read words smoothly as a whole with natural flowing rhythm; never spell out or break words into syllables.')
 GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts']
 GKMODE=['auto'];GKUSED=['']
+def _as_wav(b):
+    # some Gemini TTS models (e.g. 3.1 preview) return raw 24 kHz 16-bit mono PCM instead of WAV: wrap it so ffmpeg can read it
+    if b[:4] in (b'RIFF',b'RF64') or b[:4]==b'OggS' or b[:3]==b'ID3' or b[:2]==b'\xff\xfb':return b
+    import wave as _w,io as _io
+    bio=_io.BytesIO()
+    with _w.open(bio,'wb') as f:f.setnchannels(1);f.setsampwidth(2);f.setframerate(24000);f.writeframes(b)
+    return bio.getvalue()
 def gem_wav(text,voice='Kore',fr=False):
     # French: free key first (mode auto), only free (mode free) or only main/paid key (mode paid). Georgian always main key.
     k2=os.environ.get('GEMINI_KEY_FR','');mode=GKMODE[0] if fr else 'paid'
     if fr and mode=='free' and not (k2 and k2!=GKEY):raise RuntimeError('free key (GEMINI_KEY_FR) is not set')
     if fr and k2 and k2!=GKEY and mode!='paid':
         try:
-            w=_gem_wav(text,voice,k2,True);GKUSED[0]='free';return w
+            w=_gem_wav(text,voice,k2,True);GKUSED[0]='free';return _as_wav(w)
         except Exception as _e:
             if mode=='free':raise RuntimeError('free key limit: '+str(_e)[:120])
             print('GEMINI_KEY_FR failed, using main key:',str(_e)[:120],flush=True)
-    w=_gem_wav(text,voice,GKEY,False);GKUSED[0]='paid';return w
+    w=_gem_wav(text,voice,GKEY,False);GKUSED[0]='paid';return _as_wav(w)
 GT=[]
 MCD={}
 def _gem_wav(text,voice,KEY,quick):

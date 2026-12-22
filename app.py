@@ -581,7 +581,7 @@ async def tts(req:Request):
             if _m:cs=[_m.group(1)+',',_m.group(2)];opt=True   # Natia: answer label, short pause, then the answer text, both read slightly slower (like Nino)
         hasnum=lang=='ka' and not b.get('legacy') and bool(re.search(r'\d',ps0[pi_][1] if pi_<len(ps0) else t))
         for ci,c in enumerate(cs):
-            SR,a=seg(lang,c,(hasnum and ('კილო მეტრ' not in c)) or opt,b.get('legacy') or False);ch.append(a)
+            SR,a=seg(lang,c,hasnum and ('კილო მეტრ' not in c),b.get('legacy') or False);ch.append(a)
             if ci<len(cs)-1:ch.append(np.zeros(int(SR*(0.30 if opt else 0.10 if cs[ci+1].startswith('კილო მეტრ') else (0.45 if c.rstrip()[-1:] in '.?!' else (0.30 if c.rstrip()[-1:] in ':;' else CP)))),dtype=np.int16))
         ch.append(np.zeros(int(SR*PAUSE[kk]),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)

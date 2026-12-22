@@ -400,7 +400,7 @@ async def tts2_core(b):
     for g in q['g']:g.setdefault('o',[])
     voice=b.get('voice') or 'ka-GE-EkaNeural';rate=b.get('rate') or '+0%'
     ps=KA.parts_of(q)
-    if voice.startswith('gemini'):ps=[(kk,re.sub(r'\s*:\s*$','.',t) if kk=='q' and isinstance(t,str) else t) for kk,t in ps]  # colon at end of the question read as rising question intonation
+    if voice.startswith('gemini'):ps=[(kk,re.sub(r'\s*:\s*$','.',t) if kk in ('q','s') and isinstance(t,str) else t) for kk,t in ps]  # colon at end of the question read as rising question intonation
     if not ps:raise HTTPException(400,'no text')
     if len(ps)>40:raise HTTPException(400,'too long')
     SR=22050;ch=[]

@@ -58,3 +58,12 @@ def parts_of(q):
     return items
 def fin(t):
     n=norm(t);return n if n.endswith(('.','?','!')) else n+'.'
+
+
+# elision before spelled-out acronyms: "L'A B S" -> "La B S" (apostrophe must not be read)
+_norm_before_elis=norm
+def norm(t):
+    s=_norm_before_elis(t)
+    s=re.sub(r"\b([LlDdJj])['’]([AIOU])(?= [A-Z]\b)",lambda m:m.group(1)+m.group(2).lower(),s)
+    s=re.sub(r"\b([LlDdJj])['’]E(?= [A-Z]\b)",lambda m:m.group(1)+"e E",s)
+    return s

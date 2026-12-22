@@ -575,6 +575,7 @@ async def tts(req:Request):
     ch=[];SR=22050
     for pi_,(kk,t) in enumerate(ps):
         _ft=fin(t)
+        if lang=='ka':_ft=re.sub(r'(?<![ა-ჰ])წუთით(?![ა-ჰ])','წუ-თით',_ft)   # Natia pronounces plain "წუთით" badly (owner choice 2026-12-23)
         if lang=='ka' and b.get('kfix',1):_ft=_ft.replace('კილომეტრ','კილო მეტრ').replace(' კილო მეტრ',', კილო მეტრ')
         cs=split_ph(_ft,bool(b.get('whole'))) if (lang=='ka' and not b.get('legacy')) else [_ft]
         opt=False;yn=False

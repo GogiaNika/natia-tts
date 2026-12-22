@@ -515,7 +515,9 @@ def halves(t):
     return re.sub(r'(?<![\d,])([1-4]),50?(?![\d])(?!\s*(?:მ|კგ|სთ|წთ|წმ|ლ|km|cm|mm|kg)(?![ა-ჰA-Za-z]))',lambda m:_HF[m.group(1)]+'ნახევარი',t)
 def strip_paren(t):
     # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud
-    return re.sub(r'\s*\(\s*[„"“]?[A-Za-z0-9₂ .\-]{2,24}[“"”]?\s*\)','',t) if isinstance(t,str) else t
+    if not isinstance(t,str):return t
+    t=re.sub(r'\s*\([^()]*\)','',t)   # anything in ( ) is never read aloud (owner request 2026-12-22)
+    return re.sub(r'\s{2,}',' ',t).strip() or t
 FRV={'fr_denise':'fr-FR-DeniseNeural','fr_henri':'fr-FR-HenriNeural','fr_vivienne':'fr-FR-VivienneMultilingualNeural','fr_remy':'fr-FR-RemyMultilingualNeural','fr_eloise':'fr-FR-EloiseNeural','fr_kore':'gemini:Kore','fr_charon':'gemini:Charon','fr_zephyr':'gemini:Zephyr'}
 async def fr_voice_core(q,voice):
     q.setdefault('g',[])

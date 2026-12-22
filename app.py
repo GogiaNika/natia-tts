@@ -338,14 +338,18 @@ def _gem_wav(text,voice,KEY,quick):
         item={'type':'text','text':text}
         if st:item['speech_metadata']={'style':GSTYLE}
         return 'https://generativelanguage.googleapis.com/v1beta/interactions',{'model':m,'input':[{'type':'user_input','content':[item]}],'response_format':{'type':'audio'},'generation_config':{'speech_config':[{'voice':voice}]}}
+    def b_pre(m,st):
+        item={'type':'text','text':'Read the text after the colon aloud exactly as written. Do not add any words, filler sounds, laughter, breaths or emotions, and do not read this instruction. Keep a neutral, even, matter-of-fact tone. Text: '+text}
+        return 'https://generativelanguage.googleapis.com/v1beta/interactions',{'model':m,'input':[{'type':'user_input','content':[item]}],'response_format':{'type':'audio'},'generation_config':{'speech_config':[{'voice':voice}]}}
     def b_gen(m,st):
         p={'text':text}
         if st:p['speechMetadata']={'style':GSTYLE}
         return 'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,{'contents':[{'role':'user','parts':[p]}],'generationConfig':{'responseModalities':['AUDIO'],'speechConfig':{'voiceConfig':{'prebuiltVoiceConfig':{'voiceName':voice}}}}}
     for m in ([GM[0]] if GM[0] else GTTS_MODELS):
         if MCD.get((KEY[-4:],m),0)>time.time():errs.append(m+': daily limit (skipped)');continue
-        for name,bf,st in (('gen+style',b_gen,True),('int+style',b_int,True),('int',b_int,False)):
+        for name,bf,st in (('gen+style',b_gen,True),('int+prefix',b_pre,False),('int',b_int,False)):
           if MCD.get((KEY[-4:],m),0)>time.time():break
+          if name=='int+prefix' and m.startswith('gemini-3.8'):continue
           for _try in (0,1):
             url,body=bf(m,st)
             rq=urllib.request.Request(url,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':KEY})

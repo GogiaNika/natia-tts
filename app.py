@@ -314,8 +314,9 @@ def gem_wav(text,voice='Kore',fr=False):
         except Exception as _e:print('GEMINI_KEY_FR failed, using main key:',str(_e)[:120],flush=True)
     return _gem_wav(text,voice,GKEY,False)
 GT=[]
+MCD={}
 def _gem_wav(text,voice,KEY,quick):
-    GSTYLE=GST[0] or GSTYLE_D
+    GSTYLE=(GST[0] or GSTYLE_D)+' Read exactly the written text and nothing else: do not add any words, filler sounds such as ah, uh or mm, laughter, breaths, sighs or emotional expressions. Keep a neutral, even, matter-of-fact tone.'
     import base64,time
     errs=[]
     _t0=time.time()
@@ -330,7 +331,9 @@ def _gem_wav(text,voice,KEY,quick):
         if st:p['speechMetadata']={'style':GSTYLE}
         return 'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,{'contents':[{'role':'user','parts':[p]}],'generationConfig':{'responseModalities':['AUDIO'],'speechConfig':{'voiceConfig':{'prebuiltVoiceConfig':{'voiceName':voice}}}}}
     for m in ([GM[0]] if GM[0] else GTTS_MODELS):
+        if MCD.get((KEY[-4:],m),0)>time.time():errs.append(m+': daily limit (skipped)');continue
         for name,bf,st in (('gen+style',b_gen,True),('int',b_int,False)):
+          if MCD.get((KEY[-4:],m),0)>time.time():break
           for _try in (0,1):
             url,body=bf(m,st)
             rq=urllib.request.Request(url,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':KEY})
@@ -347,6 +350,7 @@ def _gem_wav(text,voice,KEY,quick):
             except urllib.error.HTTPError as e:
                 msg=e.read()[:160].decode('utf8','ignore').replace('\n',' ');errs.append('%s %s %s: %s'%(m,name,e.code,msg));_log('E%s %s'%(e.code,name))
                 if quick and e.code in (429,403,400):raise RuntimeError('quick-fail %s'%e.code)
+                if e.code==429 and re.search(r'per day|daily',msg,re.I):MCD[(KEY[-4:],m)]=time.time()+1800;break
                 if e.code==429 and _try==0:time.sleep(21);continue
                 if e.code in (429,503):time.sleep(4)
                 break

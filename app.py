@@ -306,7 +306,14 @@ GST=[None]
 GM=[None]
 GSTYLE_D=os.environ.get('GEM_STYLE','Natural, clear and fluent, with a calm steady pace. Read words smoothly as a whole with natural flowing rhythm; never spell out or break words into syllables.')
 GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts']
-def gem_wav(text,voice='Kore'):
+def gem_wav(text,voice='Kore',fr=False):
+    # French voices may use a separate (free) key GEMINI_KEY_FR first; on quota errors fall back to the main key
+    k2=os.environ.get('GEMINI_KEY_FR','')
+    if fr and k2 and k2!=GKEY:
+        try:return _gem_wav(text,voice,k2,True)
+        except Exception as _e:print('GEMINI_KEY_FR failed, using main key:',str(_e)[:120],flush=True)
+    return _gem_wav(text,voice,GKEY,False)
+def _gem_wav(text,voice,KEY,quick):
     GSTYLE=GST[0] or GSTYLE_D
     import base64,time
     errs=[]
@@ -322,7 +329,7 @@ def gem_wav(text,voice='Kore'):
         for name,bf,st in (('gen+style',b_gen,True),('int',b_int,False)):
           for _try in (0,1):
             url,body=bf(m,st)
-            rq=urllib.request.Request(url,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+            rq=urllib.request.Request(url,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':KEY})
             try:
                 r=json.loads(urllib.request.urlopen(rq,timeout=90).read())
                 if 'candidates' in r:
@@ -334,6 +341,7 @@ def gem_wav(text,voice='Kore'):
                 errs.append(m+' '+name+': no audio');break
             except urllib.error.HTTPError as e:
                 msg=e.read()[:160].decode('utf8','ignore').replace('\n',' ');errs.append('%s %s %s: %s'%(m,name,e.code,msg))
+                if quick and e.code in (429,403,400):raise RuntimeError('quick-fail %s'%e.code)
                 if e.code==429 and _try==0:time.sleep(21);continue
                 if e.code in (429,503):time.sleep(4)
                 break
@@ -486,7 +494,7 @@ async def fr_voice_core(q,voice):
     if voice.startswith('gemini'):
         gv=voice.split(':',1)[1];txt=' '.join(FR.fin(t) for _,t in ps)
         GST[0]="Clear, calm, natural French, like an experienced driving-exam reader: steady measured pace, distinct short pauses between the question and each answer, never rushed."
-        try:w=await asyncio.to_thread(gem_wav,txt,gv)
+        try:w=await asyncio.to_thread(gem_wav,txt,gv,True)
         except Exception as e:raise HTTPException(502,'gemini: '+str(e)[:250])
         finally:GST[0]=None
         ch.append(trim_sil(wav_to_pcm(w,SR),SR));ch.append(np.zeros(int(SR*0.2),dtype=np.int16))

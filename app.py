@@ -313,10 +313,14 @@ def gem_wav(text,voice='Kore',fr=False):
         try:return _gem_wav(text,voice,k2,True)
         except Exception as _e:print('GEMINI_KEY_FR failed, using main key:',str(_e)[:120],flush=True)
     return _gem_wav(text,voice,GKEY,False)
+GT=[]
 def _gem_wav(text,voice,KEY,quick):
     GSTYLE=GST[0] or GSTYLE_D
     import base64,time
     errs=[]
+    _t0=time.time()
+    def _log(tag):
+        GT.append('%s:%.1f'%(tag,time.time()-_t0));print('GEMTIME',tag,round(time.time()-_t0,1),'s len',len(text),flush=True)
     def b_int(m,st):
         item={'type':'text','text':text}
         if st:item['speech_metadata']={'style':GSTYLE}
@@ -334,13 +338,14 @@ def _gem_wav(text,voice,KEY,quick):
                 r=json.loads(urllib.request.urlopen(rq,timeout=90).read())
                 if 'candidates' in r:
                     data=r['candidates'][0]['content']['parts'][0]['inlineData']['data'];GEM_OK[0]=m+' '+name
+                    _log('ok '+m[-10:]+' '+name)
                     return base64.b64decode(data)
                 for stp in r.get('steps',[]):
                     for c in stp.get('content',[]):
                         if c.get('data'):GEM_OK[0]=m+' '+name;return base64.b64decode(c['data'])
                 errs.append(m+' '+name+': no audio');break
             except urllib.error.HTTPError as e:
-                msg=e.read()[:160].decode('utf8','ignore').replace('\n',' ');errs.append('%s %s %s: %s'%(m,name,e.code,msg))
+                msg=e.read()[:160].decode('utf8','ignore').replace('\n',' ');errs.append('%s %s %s: %s'%(m,name,e.code,msg));_log('E%s %s'%(e.code,name))
                 if quick and e.code in (429,403,400):raise RuntimeError('quick-fail %s'%e.code)
                 if e.code==429 and _try==0:time.sleep(21);continue
                 if e.code in (429,503):time.sleep(4)
@@ -407,7 +412,7 @@ async def tts2_core(b):
     q.setdefault('g',[])
     for g in q['g']:g.setdefault('o',[])
     voice=b.get('voice') or 'ka-GE-EkaNeural';rate=b.get('rate') or '+0%'
-    ps=KA.parts_of(q)
+    ps=KA.parts_of(q);GT.clear()
     if voice.startswith('gemini'):ps=[(kk,re.sub(r'\s*:\s*$','.',t) if kk in ('q','s') and isinstance(t,str) else t) for kk,t in ps]  # colon at end of the question read as rising question intonation
     if not ps:raise HTTPException(400,'no text')
     if len(ps)>40:raise HTTPException(400,'too long')
@@ -464,7 +469,7 @@ async def tts2_core(b):
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0']+((['-af','asetrate=22050*1.05,aresample=22050,atempo=0.952,equalizer=f=3500:t=h:w=1500:g=3,loudnorm=I=-16']) if voice=='ka-GE-EkaNeural' else [])+['-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
-    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-','X-F0':F0LOG[0] or '-'})
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-','X-Gt':('|'.join(GT) or '-')[:500],'X-F0':F0LOG[0] or '-'})
 def soft_limit(p,sr):
     # gently tame loud vowel peaks of very short phrases ("დიახ"), then restore the original loudness
     try:

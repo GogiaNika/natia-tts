@@ -578,7 +578,7 @@ async def tts(req:Request):
         opt=False
         if lang=='ka' and kk=='o' and not b.get('legacy'):
             _m=re.match(r'^(პასუხი [ა-ჰ]+),\s+(.+)$',_ft)
-            if _m:cs=[_m.group(1)+',',_m.group(2)];opt=True   # Natia: answer label, short pause, then the answer text, both read slightly slower (like Nino)
+            if _m and len(re.findall(r'[ა-ჰ]+',_m.group(2)))>=3:cs=[_m.group(1)+',',_m.group(2)];opt=True   # short answers (დიახ / არა) stay glued to the label as before   # Natia: answer label, short pause, then the answer text, both read slightly slower (like Nino)
         hasnum=lang=='ka' and not b.get('legacy') and bool(re.search(r'\d',ps0[pi_][1] if pi_<len(ps0) else t))
         for ci,c in enumerate(cs):
             SR,a=seg(lang,c,hasnum and ('კილო მეტრ' not in c),b.get('legacy') or False);ch.append(a)

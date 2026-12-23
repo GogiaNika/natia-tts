@@ -527,7 +527,7 @@ def strip_paren(t):
     # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud
     if not isinstance(t,str):return t
     t=re.sub(r'\s*\([^()]*\)','',t)   # anything in ( ) is never read aloud (owner request 2026-12-22)
-    t=re.sub(r'(?<![A-Za-z])PTAC(?:-([ა-ჰ]+))?(?![A-Za-z])',lambda m:'პე-ტე-ა-სე'+(m.group(1) if m.group(1) and m.group(1)!='ი' else ''),t)   # abbreviation read letter by letter in French (owner request 2026-12-23); ending -ი dropped
+    t=re.sub(r'(?<![A-Za-z])PTAC([“”"])?(?:-([ა-ჰ]+))?(?![A-Za-z])',lambda m:'პე-ტე-ა-სე'+(m.group(2) if m.group(2) and m.group(2)!='ი' else '')+(m.group(1) or ''),t)   # abbreviation read letter by letter in French (owner request 2026-12-23); ending -ი dropped
     return re.sub(r'\s{2,}',' ',t).strip() or t
 FRV={'fr_denise':'fr-FR-DeniseNeural','fr_henri':'fr-FR-HenriNeural','fr_vivienne':'fr-FR-VivienneMultilingualNeural','fr_remy':'fr-FR-RemyMultilingualNeural','fr_eloise':'fr-FR-EloiseNeural','fr_kore':'gemini:Kore','fr_charon':'gemini:Charon','fr_zephyr':'gemini:Zephyr'}
 async def fr_voice_core(q,voice):

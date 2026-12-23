@@ -320,6 +320,11 @@ def _as_wav(b):
     return bio.getvalue()
 def gem_wav(text,voice='Kore',fr=False):
     # French: free key first (mode auto), only free (mode free) or only main/paid key (mode paid). Georgian always main key.
+    if GKMODE[0]=='ana':
+        # manually chosen second person's own paid key (GEMINI_KEY_2); no automatic switching to or from other keys
+        k3=os.environ.get('GEMINI_KEY_2','')
+        if not k3:raise RuntimeError('GEMINI_KEY_2 is not set')
+        w=_gem_wav(text,voice,k3,False);GKUSED[0]='ana';return _as_wav(w)
     k2=os.environ.get('GEMINI_KEY_FR','');mode=GKMODE[0] if fr else 'paid'
     if fr and mode=='free' and not (k2 and k2!=GKEY):raise RuntimeError('free key (GEMINI_KEY_FR) is not set')
     if fr and k2 and k2!=GKEY and mode!='paid':
@@ -552,7 +557,7 @@ async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
     b=await req.json();q=b.get('q') or {}
     GST[0]=b.get('gstyle') or None
-    GKMODE[0]=b.get('gkey') if b.get('gkey') in ('free','paid') else 'auto';GKUSED[0]=''
+    GKMODE[0]=b.get('gkey') if b.get('gkey') in ('free','paid','ana') else 'auto';GKUSED[0]=''
     GM[0]=b.get('gmodel') or None
     GEM_OK[0]=''
     CEMO[0]=b.get('cemo') or os.environ.get('CARTESIA_EMOTION') or ('neutral' if b.get('voice')=='khatia' else None)

@@ -523,11 +523,24 @@ def halves(t):
     if not isinstance(t,str):return t
     t=re.sub(r'(?<![\d,])([1-4]),50?\s*ტ(?:-([ა-ჰ]+))?(?![ა-ჰ])',lambda m:_HF[m.group(1)]+'ნახევარი ტონა'+(m.group(2) or ''),t)
     return re.sub(r'(?<![\d,])([1-4]),50?(?![\d])(?!\s*(?:მ|კგ|სთ|წთ|წმ|ლ|km|cm|mm|kg)(?![ა-ჰA-Za-z]))',lambda m:_HF[m.group(1)]+'ნახევარი',t)
+_FRL={'A':'ა','B':'ბე','C':'სე','D':'დე','E':'ე','F':'ეფ','G':'ჟე','H':'აშ','I':'ი','J':'ჟი','K':'კა','L':'ელ','M':'ემ','N':'ენ','O':'ო','P':'პე','Q':'კიუ','R':'ერ','S':'ეს','T':'ტე','U':'იუ','V':'ვე','W':'დუბლვე','X':'იქს','Y':'იგრეკ','Z':'ზედ'}
+_ABW={'GPS':'ჯი-პი-ეს','SMS':'ეს-ემ-ეს','ISOFIX':'იზოფიქსი','SAMU':'სამიუ','STOP':'სტოპი','OUI':'უი','NON':'ნონ','CO2':'ცე-ო-ორი','CO₂':'ცე-ო-ორი'}
+def ka_abbr(t):
+    if not isinstance(t,str):return t
+    def rd(w):
+        if w in _ABW:return _ABW[w]
+        return '-'.join(_FRL.get(c,c) for c in w)
+    def f(m):
+        w,q,suf=m.group(1),m.group(2) or '',m.group(3)
+        r=rd(w)
+        if suf and suf!='ი':r=(r[:-1] if (w in _ABW and r.endswith('ი')) else r)+suf
+        return r+q
+    return re.sub(r'(?<![A-Za-z])([A-Z]{2,8}[2₂]?)([“”"])?(?:-([ა-ჰ]+))?(?![A-Za-z])',f,t)
 def strip_paren(t):
     # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud
     if not isinstance(t,str):return t
     t=re.sub(r'\s*\([^()]*\)','',t)   # anything in ( ) is never read aloud (owner request 2026-12-22)
-    t=re.sub(r'(?<![A-Za-z])PTAC([“”"])?(?:-([ა-ჰ]+))?(?![A-Za-z])',lambda m:'პე-ტე-ა-სე'+(m.group(2) if m.group(2) and m.group(2)!='ი' else '')+(m.group(1) or ''),t)   # abbreviation read letter by letter in French (owner request 2026-12-23); ending -ი dropped
+    t=ka_abbr(t)   # Latin abbreviations are read out letter by letter, outside the quotes too (owner request 2026-12-23)
     return re.sub(r'\s{2,}',' ',t).strip() or t
 FRV={'fr_denise':'fr-FR-DeniseNeural','fr_henri':'fr-FR-HenriNeural','fr_vivienne':'fr-FR-VivienneMultilingualNeural','fr_remy':'fr-FR-RemyMultilingualNeural','fr_eloise':'fr-FR-EloiseNeural','fr_kore':'gemini:Kore','fr_charon':'gemini:Charon','fr_zephyr':'gemini:Zephyr'}
 async def fr_voice_core(q,voice):

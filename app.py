@@ -534,14 +534,16 @@ async def fr_voice_core(q,voice):
         ch.append(trim_sil(wav_to_pcm(w,SR),SR));ch.append(np.zeros(int(SR*0.2),dtype=np.int16))
     else:
         for kk,t in ps:
-            try:mp3=await asyncio.to_thread(edge_mp3,FR.fin(t),voice,'-5%')
+            _tx=FR.fin(t)
+            if kk=='o':_tx=re.sub(r'^Réponse ([A-F]),',r'Réponse, \1,',_tx)   # comma after "Réponse" removes the breathy "h" before the letter (owner choice 2026-12-23)
+            try:mp3=await asyncio.to_thread(edge_mp3,_tx,voice,'-5%')
             except Exception as e:raise HTTPException(502,'edge-tts: '+str(e)[:200])
             ch.append(trim_sil(mp3_to_pcm(mp3,SR),SR));ch.append(np.zeros(int(SR*PAUSE[kk]*(1.3 if kk in 'qso' else 1.0)),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
     if voice.startswith('gemini'):arr=shorten_pauses(arr,SR)
     arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
-    subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0',*(['-filter:a','atempo=0.96'] if not voice.startswith('gemini') else []),'-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
+    subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0',*(['-filter:a','atempo=0.96'+((',highpass=f=80,equalizer=f=1000:t=q:w=1.4:g=-2,equalizer=f=3500:t=q:w=1:g=2.5,equalizer=f=8000:t=q:w=1:g=1.5,acompressor=threshold=-18dB:ratio=2.5,loudnorm=I=-18') if 'Vivienne' in voice else '')] if not voice.startswith('gemini') else []),'-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('f|'+voice+'|'+'|'.join(FR.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
     return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Lang':'fr','X-Engine':'frv','X-Gk':GKUSED[0] or '-','X-Gm':(GEM_OK[0] or '-').split(' ')[0]})

@@ -525,6 +525,15 @@ def halves(t):
     return re.sub(r'(?<![\d,])([1-4]),50?(?![\d])(?!\s*(?:მ|კგ|სთ|წთ|წმ|ლ|km|cm|mm|kg)(?![ა-ჰA-Za-z]))',lambda m:_HF[m.group(1)]+'ნახევარი',t)
 _FRL={'A':'ა','B':'ბე','C':'სე','D':'დე','E':'ე','F':'ეფ','G':'ჟე','H':'აშ','I':'ი','J':'ჟი','K':'კა','L':'ელ','M':'ემ','N':'ენ','O':'ო','P':'პე','Q':'კიუ','R':'ერ','S':'ეს','T':'ტე','U':'იუ','V':'ვე','W':'დუბლვე','X':'იქს','Y':'იგრეკ','Z':'ზედ'}
 _ABW={'GPS':'ჯი-პი-ეს','SMS':'ეს-ემ-ეს','ISOFIX':'იზოფიქსი','SAMU':'სამიუ','STOP':'სტოპი','OUI':'უი','NON':'ნონ','CO2':'ცე-ო-ორი','CO₂':'ცე-ო-ორი'}
+def ka_units(t):
+    # 0,10 მგ/ლ-ია -> ... მილიგრამია ლიტრში (the 'ლ' is read as the word ლიტრი, owner request 2026-12-25)
+    if not isinstance(t,str):return t
+    def u(m):
+        suf=m.group(1) or ''
+        if suf=='ია':return 'მილიგრამია ლიტრში'
+        if suf in ('ზე','ში','თვის'):return 'მილიგრამი ლიტრ'+suf
+        return 'მილიგრამი ლიტრში'
+    return re.sub(r'(?<![ა-ჰA-Za-z])(?:მგ|mg)\s*/\s*(?:ლ|l|L)(?:-([ა-ჰ]+))?(?![ა-ჰA-Za-z])',u,t)
 def ka_ops(t):
     if not isinstance(t,str):return t
     W={'+':'პლიუს','−':'მინუს','×':'გამრავლებული'}
@@ -550,6 +559,7 @@ def strip_paren(t):
     # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud
     if not isinstance(t,str):return t
     t=re.sub(r'\s*\([^()]*\)','',t)   # anything in ( ) is never read aloud (owner request 2026-12-22)
+    t=ka_units(t)
     t=ka_ops(t)
     t=ka_abbr(t)   # Latin abbreviations are read out letter by letter, outside the quotes too (owner request 2026-12-23)
     return re.sub(r'\s{2,}',' ',t).strip() or t

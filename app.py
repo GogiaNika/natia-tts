@@ -525,6 +525,16 @@ def halves(t):
     return re.sub(r'(?<![\d,])([1-4]),50?(?![\d])(?!\s*(?:მ|კგ|სთ|წთ|წმ|ლ|km|cm|mm|kg)(?![ა-ჰA-Za-z]))',lambda m:_HF[m.group(1)]+'ნახევარი',t)
 _FRL={'A':'ა','B':'ბე','C':'სე','D':'დე','E':'ე','F':'ეფ','G':'ჟე','H':'აშ','I':'ი','J':'ჟი','K':'კა','L':'ელ','M':'ემ','N':'ენ','O':'ო','P':'პე','Q':'კიუ','R':'ერ','S':'ეს','T':'ტე','U':'იუ','V':'ვე','W':'დუბლვე','X':'იქს','Y':'იგრეკ','Z':'ზედ'}
 _ABW={'GPS':'ჯი-პი-ეს','SMS':'ეს-ემ-ეს','ISOFIX':'იზოფიქსი','SAMU':'სამიუ','STOP':'სტოპი','OUI':'უი','NON':'ნონ','CO2':'ცე-ო-ორი','CO₂':'ცე-ო-ორი'}
+def ka_ops(t):
+    if not isinstance(t,str):return t
+    W={'+':'პლუს','−':'მინუს','×':'გამრავლებული'}
+    def sym(m):
+        w=W[m.group(1)];suf=m.group(3)
+        return ' '+w+(suf if suf and suf!='ი' else '')+' '
+    t=re.sub(r'([+−×])([“”"])?(?:-([ა-ჰ]+))?',sym,t)
+    t=re.sub(r'(?<=\d)\s+-\s+(?=\d)',' მინუს ',t)
+    t=re.sub(r'(?<=\d)\s*x\s*(?=\d)',' გამრავლებული ',t)
+    return t
 def ka_abbr(t):
     if not isinstance(t,str):return t
     def rd(w):
@@ -540,6 +550,7 @@ def strip_paren(t):
     # remove parenthesised Latin abbreviations/words, e.g. (GPS), („AAC“), (airbag) - they must never be read aloud
     if not isinstance(t,str):return t
     t=re.sub(r'\s*\([^()]*\)','',t)   # anything in ( ) is never read aloud (owner request 2026-12-22)
+    t=ka_ops(t)
     t=ka_abbr(t)   # Latin abbreviations are read out letter by letter, outside the quotes too (owner request 2026-12-23)
     return re.sub(r'\s{2,}',' ',t).strip() or t
 FRV={'fr_denise':'fr-FR-DeniseNeural','fr_henri':'fr-FR-HenriNeural','fr_vivienne':'fr-FR-VivienneMultilingualNeural','fr_remy':'fr-FR-RemyMultilingualNeural','fr_eloise':'fr-FR-EloiseNeural','fr_kore':'gemini:Kore','fr_charon':'gemini:Charon','fr_zephyr':'gemini:Zephyr'}

@@ -451,6 +451,8 @@ async def tts2_core(b):
     voice=b.get('voice') or 'ka-GE-EkaNeural';rate=b.get('rate') or '+0%'
     ps=KA.parts_of(q);GT.clear();GKUSED[0]='paid'
     if voice.startswith('gemini'):ps=[(kk,re.sub(r'\s*:\s*$','.',t) if kk in ('q','s') and isinstance(t,str) else t) for kk,t in ps]  # colon at end of the question read as rising question intonation
+    if voice.startswith('gemini') and str(q.get('fr') or '').startswith('Seul la nuit, en agglom'):   # 17·27 only: Gemini says 'ფარერს' for 'ფარებს' (owner request 2026-12-26)
+        ps=[(kk,t.replace('ფარებს','ფარ-ებს') if isinstance(t,str) else t) for kk,t in ps]
     if not ps:raise HTTPException(400,'no text')
     if len(ps)>40:raise HTTPException(400,'too long')
     SR=22050;ch=[]

@@ -537,6 +537,7 @@ def ka_units(t):
     # 0,10 მგ/ლ-ია -> ნული მთელი ათი მეასედი მილიგრამი ლიტრზეა (owner request 2026-12-25); 'ლ' = ლიტრი
     if not isinstance(t,str):return t
     def unit(u,suf):
+        if suf in ('დან','მდე'):return ('მილიგრამ' if u in ('მგ','mg') else 'გრამ')+('იდან' if suf=='დან' else 'ამდე')+' ლიტრზე'
         return ('მილიგრამი' if u in ('მგ','mg') else 'გრამი')+' ლიტრზე'+('ა' if suf=='ია' else '')
     def dec(m):
         a,b,u,suf=m.group(1),m.group(2),m.group(3),m.group(4)

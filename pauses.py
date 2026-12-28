@@ -24,9 +24,9 @@ def sils(a,sr,fr=0.01,lo=0.10):
     nz=np.flatnonzero(~q);return out,nz[0]*fr,(nz[-1]+1)*fr
 def wlen(t):
     return sum(1.0 if re.match('[ა-ჰ]',c) else (1.6 if c.isdigit() else 0) for c in t)+1.5
-def align(a,sr,texts):
+def align(a,sr,texts,lo=0.10):
     """time gaps (start,end) between consecutive texts, by dynamic programming on the pauses"""
-    S,b,e=sils(a,sr);N=len(texts)
+    S,b,e=sils(a,sr,lo=lo);N=len(texts)
     if len(S)<N-1:return None
     sp=(e-b)-sum(y-x for x,y in S);W=[wlen(t) for t in texts];rate=sp/sum(W)
     st=[b]+[y for x,y in S];en=[x for x,y in S]+[e];M=len(st)
@@ -49,9 +49,17 @@ def align(a,sr,texts):
     return r[::-1],D[N][M]/N
 MINP={'os':0.60}
 def widen(a,sr,kinds,texts,minp=MINP):
+    # normal pass first; if the place is not certain, look again with finer and finer pause detection
+    best=(a,'skip')
+    for lo in (.10,.08,.06,.04):
+        r=_widen(a,sr,kinds,texts,minp,lo)
+        if r[1]!='skip' and 's' not in r[1]:return r
+        if best[1]=='skip':best=r
+    return best
+def _widen(a,sr,kinds,texts,minp,lo0):
     """make the pause between an answer and the next sub-question clear. Nothing is ever deleted: silence is only inserted at the quietest place"""
     # the answer number ("პასუხი ორი") and the answer itself are placed separately, so the pause can not land between them
-    K2,T2=split_label(kinds,texts);z=align(a,sr,T2)
+    K2,T2=split_label(kinds,texts);z=align(a,sr,T2,lo0)
     if not z or z[1]>0.15:return a,'skip'
     n0=int(sr*.01);rms=_rms(a,n0);ref=np.percentile(rms,90);nf=np.percentile(rms[rms>0],3)
     q=rms<max(3*nf,ref*.012);N=len(q);ins=[];bad=0
@@ -67,7 +75,8 @@ def widen(a,sr,kinds,texts,minp=MINP):
             else:
                 k=i
                 while k<N and not q[k]:k+=1
-                if i>=int(x*100)+2 and (k>=N or k-i>16 or rms[i:k].max()>.35*ref):break   # a real word starts here
+                hiss=k-i<=26 and rms[i:k].max()<.5*ref and _cen(a[i*n0:k*n0],sr)>3800   # a detached final 's'
+                if i>=int(x*100)+2 and not hiss and (k>=N or k-i>16 or rms[i:k].max()>.35*ref):break   # a real word starts here
                 i=k
         if not R:bad+=1;continue
         r=max(R,key=lambda u:u[1]-u[0])
@@ -80,6 +89,9 @@ def widen(a,sr,kinds,texts,minp=MINP):
     out.append(a[p:]);return np.concatenate(out).astype(np.int16),('%d'%len(ins))+('s%d'%bad if bad else '')
 def _rms(a,n0):
     n=len(a)//n0;return np.sqrt((a[:n*n0].reshape(n,n0).astype(np.float64)**2).mean(1))
+def _cen(x,sr):
+    if len(x)<300:return 0
+    s=np.abs(np.fft.rfft(x.astype(np.float64)))**2;f=np.fft.rfftfreq(len(x),1/sr);return float((s*f).sum()/(s.sum()+1e-9))
 def split_label(kinds,texts):
     K=[];T=[]
     for k,t in zip(kinds,texts):

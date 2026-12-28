@@ -86,7 +86,7 @@ def seg(lang,text,num=False,legacy=False):
 def warm():
     threading.Thread(target=get_tts,args=('ka',),daemon=True).start()
 @app.get('/health')
-def health():return {'ok':True,'v':'pauses-1'}
+def health():return {'ok':True,'v':'pauses-3'}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]

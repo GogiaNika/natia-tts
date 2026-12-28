@@ -1,4 +1,4 @@
-# Gemini Georgian voice: finds the gap between an answer and the next sub-question and makes it a clear silent 0.8 s pause (owner request 2026-12-28)
+# Gemini Georgian voice: finds the gap between an answer and the next sub-question and makes it a clear slightly longer (0.6 s) pause (owner request 2026-12-28)
 import numpy as np,re
 def sils(a,sr,fr=0.01,lo=0.10):
     n0=int(fr*sr);n=len(a)//n0
@@ -47,18 +47,43 @@ def align(a,sr,texts):
         if p>1:r.append(S[i-1])
         j=i
     return r[::-1],D[N][M]/N
-MINP={'os':0.80}
+MINP={'os':0.60}
 def widen(a,sr,kinds,texts,minp=MINP):
-    """question voice: guarantee a clear, silent pause between an answer and the next sub-question"""
-    z=align(a,sr,texts)
+    """make the pause between an answer and the next sub-question clear. Nothing is ever deleted: silence is only inserted at the quietest place"""
+    # the answer number ("პასუხი ორი") and the answer itself are placed separately, so the pause can not land between them
+    K2,T2=split_label(kinds,texts);z=align(a,sr,T2)
     if not z or z[1]>0.15:return a,'skip'
-    f=int(.02*sr);keep=int(.06*sr);out=[];p=0;n=0
-    for i,(x,y) in enumerate(z[0]):
-        m=minp.get(kinds[i]+kinds[i+1])
-        if not m:continue
-        x=int(x*sr);y=int(y*sr);k=min(keep,(y-x)//2);T=max(int(m*sr),y-x)
-        h=a[p:x+k].astype(np.float32);h[-f:]*=np.linspace(1,0,f)[-len(h[-f:]):]
-        out+=[h,np.zeros(T-2*k,np.float32)]
-        a=a.copy();t=a[y-k:y-k+f].astype(np.float32)*np.linspace(0,1,f);a[y-k:y-k+f]=t.astype(np.int16)
-        p=y-k;n+=1
-    out.append(a[p:].astype(np.float32));return np.concatenate(out).astype(np.int16),n
+    n0=int(sr*.01);rms=_rms(a,n0);ref=np.percentile(rms,90);nf=np.percentile(rms[rms>0],3)
+    q=rms<max(3*nf,ref*.012);N=len(q);ins=[];bad=0
+    for x,y in [g for g,k,k1 in zip(z[0],K2,K2[1:]) if k in 'ao' and k1=='s']:
+        lo=int(x*100)-3;hi=int(y*100)+3;R=[]
+        # all truly silent runs around the place, stepping over weak final consonants (a detached "s")
+        i=max(0,lo)
+        while i<N:
+            if q[i]:
+                k=i
+                while k<N and q[k]:k+=1
+                R.append((i,k));i=k
+            else:
+                k=i
+                while k<N and not q[k]:k+=1
+                if i>=int(x*100)+2 and (k>=N or k-i>16 or rms[i:k].max()>.35*ref):break   # a real word starts here
+                i=k
+        if not R:bad+=1;continue
+        r=max(R,key=lambda u:u[1]-u[0])
+        if r[1]-r[0]<8:bad+=1;continue
+        tot=(R[-1][1]-r[0])*.01 if len(R)>1 and r is R[-1] else (r[1]-r[0])*.01
+        add=minp['os']-tot
+        if add>.03:ins.append(((r[0]+r[1])//2*n0,int(add*sr)))
+    out=[];p=0
+    for c,d in sorted(ins):out+=[a[p:c],np.zeros(d,np.int16)];p=c
+    out.append(a[p:]);return np.concatenate(out).astype(np.int16),('%d'%len(ins))+('s%d'%bad if bad else '')
+def _rms(a,n0):
+    n=len(a)//n0;return np.sqrt((a[:n*n0].reshape(n,n0).astype(np.float64)**2).mean(1))
+def split_label(kinds,texts):
+    K=[];T=[]
+    for k,t in zip(kinds,texts):
+        m=re.match(r'^(პასუხი [ა-ჰ]+),\s*(.+)$',t) if k=='o' else None
+        if m:K+=['l','a'];T+=[m.group(1)+'.',m.group(2)]
+        else:K.append(k);T.append(t)
+    return K,T

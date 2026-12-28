@@ -99,3 +99,22 @@ def split_label(kinds,texts):
         if m:K+=['l','a'];T+=[m.group(1)+'.',m.group(2)]
         else:K.append(k);T.append(t)
     return K,T
+
+# --- breaths (owner request 2026-12-28): a weak hissing noise standing alone inside a pause is silenced; words are never touched ---
+_CL=re.compile(r'(?:^|[\s„“(\-])[ხშჩფქთჰ][ბგდპტკფთქყჯჩცძწჭ]')
+def no_breaths(a,sr,texts):
+    a=a.copy();n0=int(sr*.01);rms=_rms(a,n0);ref=np.percentile(rms,90);nf=np.percentile(rms[rms>0],3)
+    q=rms<max(3*nf,ref*.012);N=len(q);runs=[];i=0;nb=0
+    while i<N:
+        j=i
+        while j<N and q[j]==q[i]:j+=1
+        runs.append((bool(q[i]),i,j));i=j
+    risky=any(_CL.search(t) for t in texts)
+    for z in range(1,len(runs)-1):
+        s,i,j=runs[z]
+        if s:continue
+        bf=runs[z-1][2]-runs[z-1][1];af=runs[z+1][2]-runs[z+1][1]
+        if 9<=j-i<=40 and bf>=14 and af>=(12 if risky else 9) and rms[i:j].max()<.18*ref and 1300<_cen(a[i*n0:j*n0],sr)<3400:
+            u=max(0,(i-1)*n0);v=min(len(a),(j+1)*n0);f=int(.008*sr);m=np.zeros(v-u,np.float32);m[:f]=np.linspace(1,0,f);m[-f:]=np.linspace(0,1,f)
+            a[u:v]=(a[u:v]*m).astype(np.int16);nb+=1
+    return a,nb

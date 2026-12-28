@@ -86,7 +86,7 @@ def seg(lang,text,num=False,legacy=False):
 def warm():
     threading.Thread(target=get_tts,args=('ka',),daemon=True).start()
 @app.get('/health')
-def health():return {'ok':True}
+def health():return {'ok':True,'v':'pauses-1'}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -456,10 +456,11 @@ async def tts2_core(b):
         ps=[(kk,t.replace('ფარებს','ფარ-ებს') if isinstance(t,str) else t) for kk,t in ps]
     if not ps:raise HTTPException(400,'no text')
     if len(ps)>40:raise HTTPException(400,'too long')
-    SR=22050;ch=[]
+    SR=22050;ch=[];pkinds=[];ptexts=[]
     if voice.startswith('gemini') and os.environ.get('GEM_ALL','1')=='1':
         gv=voice.split(':',1)[1] if ':' in voice else 'Kore';gsp=float(os.environ.get('GEM_SPEED','1.0'))
         alltxt=' '.join(KA.fin(halves(strip_paren(t))) for kk,t in ps)
+        pkinds=[kk for kk,t in ps];ptexts=[KA.fin(halves(strip_paren(t))) for kk,t in ps]
         try:w=await asyncio.to_thread(gem_wav,alltxt,gv)
         except Exception as e:raise _gerr(e)
         ch.append(stretch_pcm(trim_sil(wav_to_pcm(w,SR),SR),SR,gsp));ch.append(np.zeros(int(SR*0.2),dtype=np.int16));ps=[]
@@ -504,12 +505,18 @@ async def tts2_core(b):
         ch.append(trim_sil(mp3_to_pcm(mp3,SR),SR));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
     if voice.startswith('gemini'):arr=shorten_pauses(arr,SR)
+    pgap='-'
+    if pkinds and any(x+y=='os' for x,y in zip(pkinds,pkinds[1:])):
+        try:
+            import pauses
+            arr,pgap=pauses.widen(arr,SR,pkinds,ptexts)
+        except Exception as e:pgap='err';print('PAUSES',e,flush=True)
     arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0']+((['-af','asetrate=22050*1.05,aresample=22050,atempo=0.952,equalizer=f=3500:t=h:w=1500:g=3,loudnorm=I=-16']) if voice=='ka-GE-EkaNeural' else [])+['-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
-    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Gem':GEM_OK[0] or '-','X-Gt':('|'.join(GT) or '-')[:500],'X-Gk':GKUSED[0] or '-','X-Gm':(GEM_OK[0] or '-').split(' ')[0],'X-F0':F0LOG[0] or '-'})
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Pause':str(pgap),'X-Gem':GEM_OK[0] or '-','X-Gt':('|'.join(GT) or '-')[:500],'X-Gk':GKUSED[0] or '-','X-Gm':(GEM_OK[0] or '-').split(' ')[0],'X-F0':F0LOG[0] or '-'})
 def soft_limit(p,sr):
     # gently tame loud vowel peaks of very short phrases ("დიახ"), then restore the original loudness
     try:

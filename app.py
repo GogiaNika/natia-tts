@@ -536,14 +536,14 @@ def ka_num99(n):
 def ka_units(t):
     # 0,10 მგ/ლ-ია -> ნული მთელი ათი მეასედი მილიგრამი ლიტრზეა (owner request 2026-12-25); 'ლ' = ლიტრი
     if not isinstance(t,str):return t
-    def unit(suf):
-        return 'მილიგრამი ლიტრზე'+('ა' if suf=='ია' else '')
+    def unit(u,suf):
+        return ('მილიგრამი' if u in ('მგ','mg') else 'გრამი')+' ლიტრზე'+('ა' if suf=='ია' else '')
     def dec(m):
-        a,b,suf=m.group(1),m.group(2),m.group(3)
+        a,b,u,suf=m.group(1),m.group(2),m.group(3),m.group(4)
         den={1:'მეათედი',2:'მეასედი',3:'მეათასედი'}[len(b)]
-        return ka_num99(int(a))+' მთელი '+ka_num99(int(b))+' '+den+' '+unit(suf)
-    t=re.sub(r'(?<![\d,])(\d{1,2}),(\d{1,3})\s*(?:მგ|mg)\s*/\s*(?:ლ|l|L)(?:-([ა-ჰ]+))?(?![ა-ჰA-Za-z])',dec,t)
-    return re.sub(r'(?<![ა-ჰA-Za-z])(?:მგ|mg)\s*/\s*(?:ლ|l|L)(?:-([ა-ჰ]+))?(?![ა-ჰA-Za-z])',lambda m:unit(m.group(1)),t)
+        return ka_num99(int(a))+' მთელი '+ka_num99(int(b))+' '+den+' '+unit(u,suf)
+    t=re.sub(r'(?<![\d,])(\d{1,2}),(\d{1,3})\s*(მგ|mg|გ|g)\s*/\s*(?:ლ|l|L)(?:-([ა-ჰ]+))?(?![ა-ჰA-Za-z])',dec,t)
+    return re.sub(r'(?<![ა-ჰA-Za-z])(მგ|mg|გ|g)\s*/\s*(?:ლ|l|L)(?:-([ა-ჰ]+))?(?![ა-ჰA-Za-z])',lambda m:unit(m.group(1),m.group(2)),t)
 def ka_ops(t):
     if not isinstance(t,str):return t
     W={'+':'პლიუს','−':'მინუს','×':'გამრავლებული'}

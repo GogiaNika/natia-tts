@@ -19,21 +19,32 @@ def put(a,sr,kinds,texts,voice):
     n=110;r=_rms(a,n);ref=np.percentile(r,90);lim=.012*ref
     # one loudness for the whole recording: the level of the voiced parts of its sentences
     b=a.astype(np.float32);v=r[r>.12*ref];g=float(np.clip(np.sqrt((v**2).mean())/_lev(W),.3,3));out=[];p=0;ok=left=0
+    # all places where a piece can start / end: the edges of the quiet runs (20 ms and longer)
+    q=r<=2*lim;N=len(r);ST=[];EN=[];t=0
+    while t<N:
+        if q[t]:
+            u=t
+            while u<N and q[u]:u+=1
+            if u-t>=4:EN.append(t);ST.append(u)
+            t=u
+        else:t+=1
+    if N and not q[0]:ST.insert(0,0)
+    if N and not q[-1]:EN.append(N)
     for w,s,e in want:
-        i0=i=int(s*sr/n);j=min(len(r),int(round(e*sr/n)))
-        while i>0 and r[i-1]>lim and i0-i<16:i-=1
-        if i>2 and r[max(0,i-6):i].max()>2*lim:      # no real silence before the word: cut at the quietest point
-            u=max(0,i0-16);i=u+int(np.argmin(r[u:i0+3]))
-            if r[i]>.05*ref:left+=1;continue
-        # step over a short closure to a detached last consonant ("დიახ")
-        k=j
-        while k<len(r) and k-j<50 and (r[k]>lim or (r[k:k+12]>lim).any()):k+=1
-        if k<len(r)-6 and r[k:k+6].max()>2*lim:
-            k=j+int(np.argmin(r[j:j+10]))
-            if r[k]>.05*ref:left+=1;continue
-        j=k;d=(j-i)*n/sr;L=len(W[w])/sr
-        # the piece must have the right length and really sound like this word; otherwise it is not touched
-        if not .6*L<d<1.65*L or i*n<p or _dist(b[i*n:j*n],W[w])>1.7:left+=1;continue
+        i0=int(s*sr/n);j0=min(N,int(round(e*sr/n)));L=len(W[w])/n
+        # besides the pauses, the quietest point right at the estimated border may be used (word glued to its neighbour)
+        A=[x for x in ST if abs(x-i0)<=110];Z=[x for x in EN if abs(x-j0)<=110]
+        if not any(abs(x-i0)<=8 for x in A):
+            u=max(0,i0-16);x=u+int(np.argmin(r[u:i0+3]));A+=[x] if r[x]<=.05*ref else []
+        if not any(abs(x-j0)<=8 for x in Z) and j0<N:
+            x=j0+int(np.argmin(r[j0:j0+10]));Z+=[x] if r[x]<=.05*ref else []
+        T=[]
+        for i in A:
+            for j in Z:
+                if .72*L<j-i<1.45*L and i*n>=p:T.append((_dist(b[i*n:j*n],W[w])+.0015*(abs(i-i0)+abs(j-j0)),i,j))
+        # the whole word must be found and must really sound like this word; otherwise nothing is touched
+        if not T or min(T)[0]>1.6:left+=1;continue
+        _,i,j=min(T)
         x=W[w]*g;m=float(np.abs(x).max());x=x*min(1,32000/m) if m else x
         q=b[p:i*n].copy();h=min(66,len(q))
         if h:q[-h:]*=np.linspace(1,0,h)

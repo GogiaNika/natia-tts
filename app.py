@@ -90,7 +90,7 @@ def health():
     try:
         import pyworld;w=True
     except Exception as e:w=str(e)[:80]
-    return {'ok':True,'v':'bank-10off','fall':w}
+    return {'ok':True,'v':'bank-11','fall':w}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -528,7 +528,7 @@ async def tts2_core(b):
     if pkinds:
         try:
             import bank,falls
-            if os.environ.get('BANK','0')!='1':raise RuntimeError('bank off')
+            if os.environ.get('BANK','1')!='1':raise RuntimeError('bank off')
             _ql=list(falls.LEFT);arr,_b1,_b2=bank.put(arr,SR,pkinds,ptexts,voice);_bk='%d/%d'%(_b1,_b2);_ql=[t for t in _ql if _b2!=0 or t.rstrip('.').strip() not in bank.SETW];print('BANK placed/left',_bk,flush=True)
         except Exception as e:print('BANK',e,flush=True)
     if pkinds and any(x+y=='os' for x,y in zip(pkinds,pkinds[1:])):

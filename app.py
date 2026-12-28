@@ -305,6 +305,7 @@ async def cvoices(req:Request):
 GST=[None]
 GM=[None]
 GSTYLE_D=os.environ.get('GEM_STYLE','Natural, clear and fluent, with a calm steady pace. Read words smoothly as a whole with natural flowing rhythm; never spell out or break words into syllables.')
+GSTYLE_KA=os.environ.get('GEM_STYLE_KA','A native Georgian speaker from Tbilisi reading a driving-theory exam question to a student: natural, clear Georgian at a calm, steady pace. Pronounce every consonant and every word ending fully and distinctly, especially case endings such as -ს, -ებს, -ით, -ზე, -თან and consonant clusters; never drop, swap or soften a sound. Read words smoothly as a whole; never spell out or break words into syllables. Say the question as a calm statement with falling intonation, pause briefly, then say each answer number, a very short pause, and the answer. Keep the same voice, volume and pace from the first word to the last, and stop cleanly right after the last word.')   # owner request 2026-12-28
 GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts','gemini-3.1-flash-tts-preview']
 GKMODE=['auto'];GKUSED=['']
 def _gerr(e):
@@ -342,7 +343,7 @@ def gem_wav(text,voice='Kore',fr=False):
 GT=[]
 MCD={}
 def _gem_wav(text,voice,KEY,quick):
-    GSTYLE=(GST[0] or GSTYLE_D)+' Read exactly the written text and nothing else: do not add any words, filler sounds such as ah, uh or mm, laughter, breaths, sighs or emotional expressions. Keep a neutral, even, matter-of-fact tone.'
+    GSTYLE=(GST[0] or (GSTYLE_KA if re.search('[ა-ჰ]',text) else GSTYLE_D))+' Read exactly the written text and nothing else: do not add any words, filler sounds such as ah, uh or mm, laughter, breaths, sighs or emotional expressions. Keep a neutral, even, matter-of-fact tone.'
     import base64,time
     errs=[]
     _t0=time.time()

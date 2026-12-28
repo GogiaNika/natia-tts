@@ -5,11 +5,11 @@ from pauses import align,split_label,_rms
 def _f0(x,sr):
     import pyworld as pw
     f,t=pw.harvest(x,sr,f0_floor=80,f0_ceil=420,frame_period=5);return pw.stonemask(x,f,t,sr),t
-def _acf(x,sr,n):
+def _acf(x,sr,n,hop=.005):
     """second, independent pitch track (normalised autocorrelation, 5 ms step); 0 where the voice is creaky or noisy"""
     W=int(.028*sr);l0=int(sr/420);l1=int(sr/80);p=np.pad(x,(W//2,W+l1+1));o=np.zeros(n);L=np.arange(l0,l1)
     for i in range(n):
-        j=int(i*.005*sr);u=p[j:j+W]-p[j:j+W].mean();e=(u*u).sum()
+        j=int(i*hop*sr);u=p[j:j+W]-p[j:j+W].mean();e=(u*u).sum()
         if e<1e-5:continue
         q=np.lib.stride_tricks.sliding_window_view(p[j+l0:j+l1+W-1],W);q=q-q.mean(1,keepdims=True)
         r=(q@u)/np.sqrt(e*(q*q).sum(1)+1e-12);m=r.max()
@@ -87,10 +87,13 @@ def segs(a,sr,kinds,texts):
     else:return []
     from pauses import sils
     _,b0,e0=sils(a,sr);return list(zip(K,T,[b0]+[v for u,v in z[0]],[u for u,v in z[0]]+[e0]))
+LEFT=[]   # sentences that still end high after the repair (read by check.py)
 def no_questions(a,sr,kinds,texts):
-    n=0
+    n=0;LEFT.clear()
     for k,t,s,e in segs(a,sr,kinds,texts):
         if t.rstrip().endswith('?'):continue
         p=probe(a,sr,s,e)
-        if rising(p,k):a=lower(a,sr,p);n+=1
+        if rising(p,k):
+            a=lower(a,sr,p);n+=1
+            if rising(probe(a,sr,s,e),k):LEFT.append(t)
     return a,n

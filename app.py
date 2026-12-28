@@ -1,4 +1,4 @@
-import time,io,wave,os,re,subprocess,tempfile,hashlib,threading,json,asyncio,urllib.request,urllib.error
+import time,io,wave,os,re,subprocess,tempfile,hashlib,threading,json,asyncio,urllib.request,urllib.error,urllib.parse
 import numpy as np
 from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import Response,JSONResponse
@@ -9,7 +9,7 @@ M='/opt/natia';MF='/opt/siwis'
 KEY=os.environ.get('TTS_KEY','')
 PAUSE={'q':.55,'s':.45,'a':.12,'o':.6}
 app=FastAPI()
-app.add_middleware(CORSMiddleware,allow_origins=['*'],allow_methods=['*'],allow_headers=['*'],expose_headers=['X-Hash','X-Dur','X-Parts','X-Lang','X-Gk','X-Gm'])
+app.add_middleware(CORSMiddleware,allow_origins=['*'],allow_methods=['*'],allow_headers=['*'],expose_headers=['X-Hash','X-Dur','X-Parts','X-Lang','X-Gk','X-Gm','X-Warn'])
 os.makedirs('/tmp/seg',exist_ok=True)
 lock=threading.Semaphore(1)
 _T={}
@@ -90,7 +90,7 @@ def health():
     try:
         import pyworld;w=True
     except Exception as e:w=str(e)[:80]
-    return {'ok':True,'v':'pauses-9','fall':w}
+    return {'ok':True,'v':'bank-10','fall':w}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -524,17 +524,28 @@ async def tts2_core(b):
             _t1=time.time();arr,_nf=falls.no_questions(arr,SR,pkinds,ptexts)
             print('FALLS lowered',_nf,round(time.time()-_t1,1),'s',flush=True)
         except Exception as e:print('FALLS',e,flush=True)
+    _ql=[];_bk='-';_wn=[]
+    if pkinds:
+        try:
+            import bank,falls
+            _ql=list(falls.LEFT);arr,_b1,_b2=bank.put(arr,SR,pkinds,ptexts,voice);_bk='%d/%d'%(_b1,_b2);_ql=[t for t in _ql if _b2!=0 or t.rstrip('.').strip() not in bank.SETW];print('BANK placed/left',_bk,flush=True)
+        except Exception as e:print('BANK',e,flush=True)
     if pkinds and any(x+y=='os' for x,y in zip(pkinds,pkinds[1:])):
         try:
             import pauses
             arr,pgap=pauses.widen(arr,SR,pkinds,ptexts)
         except Exception as e:pgap='err';print('PAUSES',e,flush=True)
+    if pkinds:
+        try:
+            import check
+            _t1=time.time();_wn=check.report(arr,SR,pkinds,ptexts,voice,pgap,_ql);print('CHECK',_wn,round(time.time()-_t1,1),'s',flush=True)
+        except Exception as e:print('CHECK',e,flush=True)
     arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0']+((['-af','asetrate=22050*1.05,aresample=22050,atempo=0.952,equalizer=f=3500:t=h:w=1500:g=3,loudnorm=I=-16']) if voice=='ka-GE-EkaNeural' else [])+['-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
-    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Pause':str(pgap),'X-Fall':str(_nf),'X-Gem':GEM_OK[0] or '-','X-Gt':('|'.join(GT) or '-')[:500],'X-Gk':GKUSED[0] or '-','X-Gm':(GEM_OK[0] or '-').split(' ')[0],'X-F0':F0LOG[0] or '-'})
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Pause':str(pgap),'X-Fall':str(_nf),'X-Bank':_bk,'X-Warn':urllib.parse.quote('; '.join(_wn)) or '-','X-Gem':GEM_OK[0] or '-','X-Gt':('|'.join(GT) or '-')[:500],'X-Gk':GKUSED[0] or '-','X-Gm':(GEM_OK[0] or '-').split(' ')[0],'X-F0':F0LOG[0] or '-'})
 def soft_limit(p,sr):
     # gently tame loud vowel peaks of very short phrases ("დიახ"), then restore the original loudness
     try:
@@ -629,10 +640,24 @@ async def fr_voice_core(q,voice):
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('f|'+voice+'|'+'|'.join(FR.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
     return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Lang':'fr','X-Engine':'frv','X-Gk':GKUSED[0] or '-','X-Gm':(GEM_OK[0] or '-').split(' ')[0]})
+RID={}
 @app.post('/tts')
 async def tts(req:Request):
     if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
-    b=await req.json();q=b.get('q') or {}
+    b=await req.json();rid=str(b.get('rid') or '')[:64]
+    if not rid:return await _tts(b)
+    # the same request sent again (slow network, timeout) gets the same recording: the owner's daily limit is not spent twice
+    now=time.time()
+    for k in [k for k,(t,_) in RID.items() if now-t>900]:RID.pop(k,None)
+    while len(RID)>24:RID.pop(next(iter(RID)))
+    t=RID.get(rid,(0,None))[1]
+    if t is None or (t.done() and (t.cancelled() or t.exception())):
+        t=asyncio.create_task(_tts(b));RID[rid]=(now,t)
+    else:print('RID reused',flush=True)
+    r=await asyncio.shield(t)
+    return Response(r.body,media_type=r.media_type,headers={k:v for k,v in r.headers.items() if k.lower().startswith('x-')})
+async def _tts(b):
+    q=b.get('q') or {}
     GST[0]=b.get('gstyle') or None
     GKMODE[0]=b.get('gkey') if b.get('gkey') in ('free','paid','ana','ana_free') else 'auto';GKUSED[0]=''
     GM[0]=b.get('gmodel') or None

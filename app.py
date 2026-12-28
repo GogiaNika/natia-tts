@@ -86,7 +86,7 @@ def seg(lang,text,num=False,legacy=False):
 def warm():
     threading.Thread(target=get_tts,args=('ka',),daemon=True).start()
 @app.get('/health')
-def health():return {'ok':True,'v':'pauses-5'}
+def health():return {'ok':True,'v':'pauses-6'}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -305,7 +305,7 @@ async def cvoices(req:Request):
 GST=[None]
 GM=[None]
 GSTYLE_D=os.environ.get('GEM_STYLE','Natural, clear and fluent, with a calm steady pace. Read words smoothly as a whole with natural flowing rhythm; never spell out or break words into syllables.')
-GSTYLE_KA=os.environ.get('GEM_STYLE_KA','A native Georgian speaker from Tbilisi reading a driving-theory exam question to a student: natural, clear Georgian at a calm, steady pace. Pronounce every consonant and every word ending fully and distinctly, especially case endings such as -ს, -ებს, -ით, -ზე, -თან and consonant clusters; never drop, swap or soften a sound. Read words smoothly as a whole; never spell out or break words into syllables. Say the question as a calm statement with falling intonation, pause briefly, then say each answer number, a very short pause, and the answer. Keep the same voice, volume and pace from the first word to the last, and stop cleanly right after the last word.')   # owner request 2026-12-28
+GSTYLE_KA=os.environ.get('GEM_STYLE_KA','A native Georgian speaker from Tbilisi reading driving-theory exam text to a student: natural, clear Georgian at a calm, steady pace. Pronounce every consonant and every word ending fully and distinctly, especially case endings such as -ს, -ებს, -ით, -ზე, -თან and consonant clusters; never drop, swap or soften a sound. Read words smoothly as a whole; never spell out or break words into syllables. Every sentence that ends with a full stop is a plain statement, not a question, even when answer choices follow it: let the pitch fall clearly on its last word and never raise the voice there. Use a rising question melody only where the text itself has a question mark. After each sentence make a clear pause, then say each answer number, a very short pause, and the answer, also with falling pitch. Keep the same voice, volume and pace from the first word to the last, and stop cleanly right after the last word.')   # owner request 2026-12-28
 GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts','gemini-3.1-flash-tts-preview']
 GKMODE=['auto'];GKUSED=['']
 def _gerr(e):

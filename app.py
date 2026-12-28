@@ -1,4 +1,4 @@
-import io,wave,os,re,subprocess,tempfile,hashlib,threading,json,asyncio,urllib.request,urllib.error
+import time,io,wave,os,re,subprocess,tempfile,hashlib,threading,json,asyncio,urllib.request,urllib.error
 import numpy as np
 from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import Response,JSONResponse
@@ -86,7 +86,11 @@ def seg(lang,text,num=False,legacy=False):
 def warm():
     threading.Thread(target=get_tts,args=('ka',),daemon=True).start()
 @app.get('/health')
-def health():return {'ok':True,'v':'pauses-7'}
+def health():
+    try:
+        import pyworld;w=True
+    except Exception as e:w=str(e)[:80]
+    return {'ok':True,'v':'pauses-8','fall':w}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -305,7 +309,7 @@ async def cvoices(req:Request):
 GST=[None]
 GM=[None]
 GSTYLE_D=os.environ.get('GEM_STYLE','Natural, clear and fluent, with a calm steady pace. Read words smoothly as a whole with natural flowing rhythm; never spell out or break words into syllables.')
-GSTYLE_KA=os.environ.get('GEM_STYLE_KA','A native Georgian speaker from Tbilisi reading driving-theory exam text to a student: natural, clear Georgian at a calm, steady pace. Pronounce every consonant and every word ending fully and distinctly, especially case endings such as -ს, -ებს, -ით, -ზე, -თან and consonant clusters; never drop, swap or soften a sound. Read words smoothly as a whole; never spell out or break words into syllables. Every sentence that ends with a full stop is a plain statement, not a question, even when answer choices follow it: let the pitch fall clearly on its last word and never raise the voice there. Use a rising question melody only where the text itself has a question mark. After each sentence make a clear pause, then say each answer number, a very short pause, and the answer, also with falling pitch. Keep the same voice, volume and pace from the first word to the last, and stop cleanly right after the last word.')   # owner request 2026-12-28
+GSTYLE_KA=os.environ.get('GEM_STYLE_KA','A native Georgian speaker from Tbilisi reading driving-theory exam text to a student: natural, clear Georgian at a calm, steady pace. Pronounce every consonant and every word ending fully and distinctly, especially case endings such as -ს, -ებს, -ით, -ზე, -თან and consonant clusters; never drop, swap or soften a sound. Read words smoothly as a whole; never spell out or break words into syllables. Every sentence, every answer number and every answer is a finished plain statement of fact: the voice steps down and settles low on the last syllable, like a newsreader ending a report. No sentence ends high. After each sentence make a clear pause, then say each answer number, a very short pause, and the answer, also with falling pitch. Keep the same voice, volume and pace from the first word to the last, and stop cleanly right after the last word.')   # owner request 2026-12-28
 GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts','gemini-3.1-flash-tts-preview']
 GKMODE=['auto'];GKUSED=['']
 def _gerr(e):
@@ -505,7 +509,7 @@ async def tts2_core(b):
         ch.append(trim_sil(mp3_to_pcm(mp3,SR),SR));ch.append(np.zeros(int(SR*PAUSE[kk]*0.8),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
     if voice.startswith('gemini'):arr=shorten_pauses(arr,SR)
-    pgap='-'
+    pgap='-';_nf='-'
     if pkinds:
         try:
             import pauses
@@ -515,6 +519,11 @@ async def tts2_core(b):
             arr,_nb=pauses.no_breaths(arr,SR,ptexts)
             if _nb:print('BREATHS removed',_nb,flush=True)
         except Exception as e:print('BREATHS',e,flush=True)
+        try:
+            import falls
+            _t1=time.time();arr,_nf=falls.no_questions(arr,SR,pkinds,ptexts)
+            print('FALLS lowered',_nf,round(time.time()-_t1,1),'s',flush=True)
+        except Exception as e:print('FALLS',e,flush=True)
     if pkinds and any(x+y=='os' for x,y in zip(pkinds,pkinds[1:])):
         try:
             import pauses
@@ -525,7 +534,7 @@ async def tts2_core(b):
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0']+((['-af','asetrate=22050*1.05,aresample=22050,atempo=0.952,equalizer=f=3500:t=h:w=1500:g=3,loudnorm=I=-16']) if voice=='ka-GE-EkaNeural' else [])+['-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)
     data=open(out,'rb').read();os.unlink(out)
     h=hashlib.sha1(('e|'+voice+'|'+'|'.join(KA.fin(t) for _,t in ps)).encode()).hexdigest()[:12]
-    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Pause':str(pgap),'X-Gem':GEM_OK[0] or '-','X-Gt':('|'.join(GT) or '-')[:500],'X-Gk':GKUSED[0] or '-','X-Gm':(GEM_OK[0] or '-').split(' ')[0],'X-F0':F0LOG[0] or '-'})
+    return Response(data,media_type='audio/mp4',headers={'X-Hash':h,'X-Dur':'%.1f'%(len(arr)/SR),'X-Parts':str(len(ps)),'X-Lang':'ka','X-Engine':'edge','X-Pause':str(pgap),'X-Fall':str(_nf),'X-Gem':GEM_OK[0] or '-','X-Gt':('|'.join(GT) or '-')[:500],'X-Gk':GKUSED[0] or '-','X-Gm':(GEM_OK[0] or '-').split(' ')[0],'X-F0':F0LOG[0] or '-'})
 def soft_limit(p,sr):
     # gently tame loud vowel peaks of very short phrases ("დიახ"), then restore the original loudness
     try:

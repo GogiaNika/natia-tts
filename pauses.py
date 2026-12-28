@@ -118,3 +118,42 @@ def no_breaths(a,sr,texts):
             u=max(0,(i-1)*n0);v=min(len(a),(j+1)*n0);f=int(.008*sr);m=np.zeros(v-u,np.float32);m[:f]=np.linspace(1,0,f);m[-f:]=np.linspace(0,1,f)
             a[u:v]=(a[u:v]*m).astype(np.int16);nb+=1
     return a,nb
+
+# --- "ფარებს" at the end of a sentence, Nino (Kore) only: Gemini often swallows the 'ბ'. The word is replaced with the same
+# voice's clean recording from 21·23 (owner approved the result in 23·8 on 2026-12-28) ---
+_PW=[None]
+def clean_parebs(a,sr,kinds,texts):
+    K,T=split_label(kinds,texts)
+    if sr!=22050 or not any(re.search(r'ფარებს\.$',t) for t in T):return a,0
+    z=None
+    for lo in (.10,.08,.06,.04):
+        z=align(a,sr,T,lo)
+        if z and z[1]<=.15:break
+    if not z or z[1]>.15:return a,0
+    if _PW[0] is None:
+        import wave,os
+        with wave.open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'parebs_nino.wav')) as w:_PW[0]=np.frombuffer(w.readframes(w.getnframes()),dtype=np.int16).astype(np.float32)
+    W=_PW[0];_,b0,e0=sils(a,sr);st=[b0]+[v for u,v in z[0]];en=[u for u,v in z[0]]+[e0];n=110;b=a.astype(np.float32);cnt=0
+    r=np.sqrt(np.array([(b[i:i+n]**2).mean() for i in range(0,len(b)-n,n)]));w=np.convolve(r,np.ones(3)/3,'same');ref=np.percentile(r,90)
+    for t,s,e in sorted(zip(T,st,en),key=lambda x:-x[1]):
+        if not re.search(r'ფარებს\.$',t) or e-s<.75:continue
+        # the real end of the word: step over the short closure of 'ბ' to include a detached final 'ს'
+        E=int(e*sr/n);th=.02*ref;i=E
+        while i<len(r) and r[i]<th and i-E<int(.16*sr/n):i+=1
+        if i<len(r) and r[i]>=th:
+            k=i;gap=0
+            while k<len(r) and gap<int(.05*sr/n):
+                gap=gap+1 if r[k]<th else 0;k+=1
+            k-=gap
+            if .04<=(k-i)*n/sr<=.30 and _cen(a[i*n:k*n],sr)>3000:E=k
+        e=E*n/sr
+        if _cen(a[int((e-.09)*sr):int((e-.02)*sr)],sr)<3000:continue   # does not end with a hissing 'ს': not sure, leave it
+        ks=range(max(0,E-int(.62*sr/n)),E-int(.40*sr/n))
+        if not len(ks):continue
+        j=min(ks,key=lambda q:w[min(q,len(w)-1)])
+        if w[j]>.03*ref:continue      # no clean gap before the word: leave it as it is
+        s0=j*n;s1=min(len(b),int(e*sr));o=b[s0:s1];x=W*float(np.clip(np.sqrt((o**2).mean()/(W**2).mean()),.6,1.6));f=int(.006*sr)
+        pre=b[:s0].copy();h=min(f,len(pre));pre[len(pre)-h:]*=np.linspace(1,0,h);x[:f]*=np.linspace(0,1,f);x[-f:]*=np.linspace(1,0,f)
+        post=b[s1:].copy();h=min(f,len(post));post[:h]*=np.linspace(0,1,h)
+        b=np.concatenate([pre,x,post]);cnt+=1
+    return (np.clip(b,-32767,32767).astype(np.int16),cnt) if cnt else (a,0)

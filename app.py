@@ -86,7 +86,7 @@ def seg(lang,text,num=False,legacy=False):
 def warm():
     threading.Thread(target=get_tts,args=('ka',),daemon=True).start()
 @app.get('/health')
-def health():return {'ok':True,'v':'pauses-6'}
+def health():return {'ok':True,'v':'pauses-7'}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -509,6 +509,9 @@ async def tts2_core(b):
     if pkinds:
         try:
             import pauses
+            if voice=='gemini:Kore':
+                arr,_np=pauses.clean_parebs(arr,SR,pkinds,ptexts)
+                if _np:print('PAREBS replaced',_np,flush=True)
             arr,_nb=pauses.no_breaths(arr,SR,ptexts)
             if _nb:print('BREATHS removed',_nb,flush=True)
         except Exception as e:print('BREATHS',e,flush=True)

@@ -78,7 +78,7 @@ def lower(a,sr,p):
     b=a.copy();b[p['i0']:p['i1']]=np.clip((x*(1-m)+y*m)*32768,-32767,32767).astype(np.int16);return b
 def rising(p,k='q'):
     if p is None:return False
-    if p['cov']<=.5:return k in 'qs' and p['cov']>.35 and 4.5<p['jump']<9   # partly voiced last syllable: only a clear, plausible rise (3·34, 2026-12-29)
+    if p['cov']<=.5:return k in 'qs' and p['cov']>.35 and 3<p['jump']<9   # partly voiced last syllable: only a clear, plausible rise (3·34, 2026-12-29)
     return bool(p['jump']>2.8 or p['end']>3.5) if k in 'qs' else bool(p['end']>6)   # numbers and answers: only a clear 'question' rise
 def segs(a,sr,kinds,texts):
     K,T=split_label(kinds,texts)

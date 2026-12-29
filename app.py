@@ -90,7 +90,7 @@ def health():
     try:
         import pyworld;w=True
     except Exception as e:w=str(e)[:80]
-    return {'ok':True,'v':'clean-18','fall':w}
+    return {'ok':True,'v':'clean-19','fall':w}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -537,6 +537,11 @@ async def tts2_core(b):
             import pauses
             arr,pgap=pauses.widen(arr,SR,pkinds,ptexts)
         except Exception as e:pgap='err';print('PAUSES',e,flush=True)
+    if pkinds:
+        try:   # last pass: the widened pauses and the pasted words must be clean too
+            import pauses
+            arr,_nl=pauses.glued_breaths(arr,SR);print('BREATHS last pass',_nl,flush=True)
+        except Exception as e:print('BREATHS',e,flush=True)
     if pkinds:
         try:
             import check

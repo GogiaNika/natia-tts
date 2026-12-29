@@ -125,7 +125,7 @@ def _breaths(a,sr,texts,qt):
 # --- breaths that touch the next word, or come at the very start (owner request 2026-12-29). Works for French too: needs no text.
 # Measured on 2080 recordings: noise without pitch, 120 ms or longer, after a silence, between two loud words.
 def glued_breaths(a,sr):
-    a,k=loud_breaths(a,sr);a,m=_glued(a,sr);a,t=tail_breaths(a,sr);a,q=pause_gate(a,sr);return a,k+m+t+q
+    a,k=loud_breaths(a,sr);a,m=_glued(a,sr);a,t=tail_breaths(a,sr);a,q=pause_gate(a,sr);a,_=hush(a,sr);return a,k+m+t+q
 def _glued(a,sr,FL=-50,MD=-44):
     n=int(sr*.01);N=len(a)//n;f0=a[:N*n].astype(np.float32).reshape(-1,n)
     if N<30:return a,0
@@ -229,6 +229,48 @@ def pause_gate(a,sr):
             j=min(k,j+1);u=i*n;t=j*n;f=int(.01*sr);g=n//2
             if t-u<3*f:continue
             m=np.zeros(t-u,np.float32);m[:f]=np.linspace(1,0,f);m[-g:]=np.linspace(0,1,g);a[u:t]=(a[u:t]*m).astype(np.int16);c+=1
+    return a,c
+def hush(a,sr,log=None):
+    """every pause of 0.35 s or longer becomes complete silence between the end of one word and the start of the next (1·10, 2026-12-29).
+    Kept: the release of a final consonant right after a word, and anything loud and long enough to be speech."""
+    n=int(sr*.01);N=len(a)//n
+    if N<30:return a,0
+    r=np.sqrt((a[:N*n].astype(np.float32).reshape(-1,n)**2).mean(1));ref=np.percentile(r,90)
+    if ref<1:return a,0
+    db=20*np.log10(r/ref+1e-6);L=np.flatnonzero(db>-22);a=a.copy();c=0
+    for p,v in zip(L[:-1],L[1:]):
+        if v-p-1<35:continue
+        s=next((i for i in range(p+2,v-2) if db[i:i+3].max()<-42),None)
+        if s is None:continue
+        b=next((i for i in range(s,min(s+16,v)) if db[i]>-38),None)          # release of a final consonant: short burst soon after the word
+        if b is not None:
+            e=next((i for i in range(b,v) if db[i]<-42),v)
+            if e-b<=14 and b-p<=22:s=e
+        k=next((i for i in range(v-1,s,-1) if db[i]<-44),None)
+        if k is None:continue
+        while True:                                                          # first consonant of the next word: a burst (p, k, t) or a hiss before a stop (s-t, c-kh)
+            y=next((i for i in range(k,s,-1) if db[i]>-34),None)
+            if y is None:break
+            x=next((i for i in range(y,s,-1) if db[i]<-44),s)
+            if v-y<=10 or (v-y<=16 and y-x>=4):
+                k=x
+                if k<=s:break
+                continue
+            break
+        if k-s<12:continue
+        H=[];i=s
+        while i<k:
+            if db[i]<=-34:i+=1;continue
+            j=i
+            while j<k and db[j]>-34:j+=1
+            H.append((i,j));i=j
+        if any(j-i>=8 for i,j in H):                                         # may be speech: leave it to the other passes
+            if log is not None:log.append(('skip',p*.01,v*.01,H))
+            continue
+        u=(s+1)*n;t=(k-1)*n;f=int(.015*sr);g=int(.01*sr)
+        if t-u<3*f:continue
+        if log is not None and (H or db[s:k].max()>-46):log.append(('cut',u/sr,t/sr,round(float(db[s+1:k-1].max()),1)))
+        m=np.zeros(t-u,np.float32);m[:f]=np.linspace(1,0,f);m[-g:]=np.linspace(0,1,g);a[u:t]=(a[u:t]*m).astype(np.int16);c+=1
     return a,c
 def _noise(s,sr):
     F=np.abs(np.fft.rfft(s*np.hanning(len(s))))**2;f=np.fft.rfftfreq(len(s),1/sr);c=(F*f).sum()/(F.sum()+1e-9)

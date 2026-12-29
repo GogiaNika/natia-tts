@@ -125,8 +125,8 @@ def _breaths(a,sr,texts,qt):
 # --- breaths that touch the next word, or come at the very start (owner request 2026-12-29). Works for French too: needs no text.
 # Measured on 2080 recordings: noise without pitch, 120 ms or longer, after a silence, between two loud words.
 def glued_breaths(a,sr):
-    a,k=loud_breaths(a,sr);a,m=_glued(a,sr);a,t=tail_breaths(a,sr);return a,k+m+t
-def _glued(a,sr):
+    a,k=loud_breaths(a,sr);a,m=_glued(a,sr);a,t=tail_breaths(a,sr);a,q=pause_gate(a,sr);return a,k+m+t+q
+def _glued(a,sr,FL=-50,MD=-44):
     n=int(sr*.01);N=len(a)//n;f0=a[:N*n].astype(np.float32).reshape(-1,n)
     if N<30:return a,0
     r=np.sqrt((f0**2).mean(1));ref=np.percentile(r,90)
@@ -136,15 +136,15 @@ def _glued(a,sr):
     for u,v in P:
         i=u
         while i<v:
-            if db[i]<=-50:i+=1;continue
+            if db[i]<=FL:i+=1;continue
             j=i
-            while j<v and (db[j]>-50 or (j+2<v and db[j+1:j+3].max()>-50)):j+=1
+            while j<v and (db[j]>FL or (j+2<v and db[j+1:j+3].max()>FL)):j+=1
             if i-u>=5 or u==0:
                 k=j
                 if j>=v:
                     k=j-2
                     while k>i and db[k]>-27:k-=1
-                if k-i>=12 and np.median(db[i:k])>=-44 and _noise(a[i*n:k*n].astype(np.float32),sr):B.append((i,k,v))
+                if k-i>=12 and np.median(db[i:k])>=MD and _noise(a[i*n:k*n].astype(np.float32),sr):B.append((i,k,v))
             i=j
     a=a.copy();h=n//2;M=len(a)//h;d=20*np.log10(np.sqrt((a[:M*h].astype(np.float32).reshape(-1,h)**2).mean(1))/ref+1e-6);c=0
     for i,k,v in B:
@@ -177,7 +177,7 @@ def loud_breaths(a,sr):
         if not _noise(x[max(i,h-8)*n:min(j,h+8)*n],sr):continue
         u=max(p,i-5)*n;v=(j+min(2,R-1))*n;f=n//2;w=np.zeros(v-u,np.float32);w[:f]=np.linspace(1,0,f);w[-f:]=np.linspace(0,1,f);a[u:v]=(a[u:v]*w).astype(np.int16);c+=1
     return a,c
-def tail_breaths(a,sr):
+def tail_breaths(a,sr,FL=-50,MD=-44,RISE=4):
     """a breath that starts right after a word, without silence before it: the level dips and rises again as pure noise (18·28, 2026-12-29)"""
     n=int(sr*.01);N=len(a)//n
     if N<30:return a,0
@@ -187,18 +187,48 @@ def tail_breaths(a,sr):
     for p,v in zip(L[:-1],L[1:]):
         u=p+1;e=u
         if v-u<22:continue
-        while e<v and (db[e]>-50 or (e+2<v and db[e+1:e+3].max()>-50)):e+=1
+        while e<v and (db[e]>FL or (e+2<v and db[e+1:e+3].max()>FL)):e+=1
         if e-u<16:continue
         if e>=v:
             e=v-2
             while e>u and db[e]>-27:e-=1
         if e-u<16:continue
         d=u+4+int(np.argmin(sm[u+4:max(u+5,e-10)]))
-        if sm[d:e].max()-sm[d]<4 or e-d<10 or np.median(db[d:e])<-44 or not _noise(x[(d+2)*n:e*n],sr):continue
+        if sm[d:e].max()-sm[d]<RISE or e-d<10 or np.median(db[d:e])<MD or not _noise(x[(d+2)*n:e*n],sr):continue
         w=range(e,max(e+1,v-1));k=next((i for i in w if db[i]<-55),None)
         if k is None:k=min(range(max(d+8,v-9),v),key=lambda i:db[i])
         if db[k]>-38:continue
         s=d*n;t=k*n;f=int(.012*sr);g=n//2;m=np.zeros(t-s,np.float32);m[:f]=np.linspace(1,0,f);m[-g:]=np.linspace(0,1,g);a[s:t]=(a[s:t]*m).astype(np.int16);c+=1
+    return a,c
+def pause_gate(a,sr):
+    """what is left: weak air (under -34 dB) anywhere inside a pause of 0.25 s or longer, also with a low rumble in it (17·37, 2026-12-29).
+    A short click right after a word (the release of a final consonant) stays."""
+    n=int(sr*.01);N=len(a)//n
+    if N<30:return a,0
+    x=a[:N*n].astype(np.float32);r=np.sqrt((x.reshape(-1,n)**2).mean(1));ref=np.percentile(r,90)
+    if ref<1:return a,0
+    db=20*np.log10(r/ref+1e-6);L=np.flatnonzero(db>-22);a=a.copy();c=0
+    for p,v in zip(L[:-1],L[1:]):
+        if v-p-1<25:continue
+        s=next((i for i in range(p+3,v) if db[i]<-40),None)
+        if s is None:continue
+        k=next((i for i in range(v-1,s,-1) if db[i]<-50),None)
+        if k is None:k=min(range(max(s+1,v-9),v),key=lambda i:db[i])
+        i=s;H=[]                                             # audible pieces inside the pause
+        while i<k:
+            if db[i]<=-52:i+=1;continue
+            j=i
+            while j<k and (db[j]>-52 or (j+2<k and db[j+1:j+3].max()>-52)):j+=1
+            H.append((i,j));i=j
+        H=[(i,j) for i,j in H if j-i>=8 and np.median(db[i:j])>-50 and db[i:j].max()<-34]
+        for i,j in H:
+            if i-p<=12:                                      # touches the word: only when it does not simply fade away
+                w=db[i:j];d=int(np.argmin(w[:max(1,len(w)//2)]))
+                if w[d:].max()-w[d]<4 or len(w)-d<8:continue
+                i+=d
+            j=min(k,j+1);u=i*n;t=j*n;f=int(.01*sr);g=n//2
+            if t-u<3*f:continue
+            m=np.zeros(t-u,np.float32);m[:f]=np.linspace(1,0,f);m[-g:]=np.linspace(0,1,g);a[u:t]=(a[u:t]*m).astype(np.int16);c+=1
     return a,c
 def _noise(s,sr):
     F=np.abs(np.fft.rfft(s*np.hanning(len(s))))**2;f=np.fft.rfftfreq(len(s),1/sr);c=(F*f).sum()/(F.sum()+1e-9)

@@ -62,7 +62,7 @@ def _trunc(w):
     # numeral before a noun: drop the final -ი for dative (-ს) and dative/adverbial-based postpositions; keep it for genitive (-ის), instrumental (-ით), -დან, nominative
     w=re.sub(r'(ა|ც|ც)$','',w) if re.search(r'(შია|ზეა|მდეა|თანაა|შიც|ზეც|საც)$',w) else w
     if re.search(r'(ის|ით|დან|ისთვის|ითაა|ისაა|დანაა)$',w):return False
-    return bool(re.search(r'(ში|ზე|თან|მდე|ად|ს)$',w))
+    return bool(re.search(r'(ში|ზე|თან|მდე|ად|ს|ლიტრ|მეტრ)$',w))   # "25 სანტილიტრ ლუდში"
 def numwords(x):
     x=re.sub(r'(\d+)\.(\d+)',lambda m:kanum(m.group(1))+' წერტილი '+kanum(m.group(2)),x)
     x=re.sub(r'(\d+)-ე(?![ა-ჰ])',lambda m:kaord(m.group(1)),x)

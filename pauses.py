@@ -125,7 +125,7 @@ def _breaths(a,sr,texts,qt):
 # --- breaths that touch the next word, or come at the very start (owner request 2026-12-29). Works for French too: needs no text.
 # Measured on 2080 recordings: noise without pitch, 120 ms or longer, after a silence, between two loud words.
 def glued_breaths(a,sr):
-    a,k=loud_breaths(a,sr);a,m=_glued(a,sr);return a,k+m
+    a,k=loud_breaths(a,sr);a,m=_glued(a,sr);a,t=tail_breaths(a,sr);return a,k+m+t
 def _glued(a,sr):
     n=int(sr*.01);N=len(a)//n;f0=a[:N*n].astype(np.float32).reshape(-1,n)
     if N<30:return a,0
@@ -176,6 +176,29 @@ def loud_breaths(a,sr):
         h=i+int(np.argmax(db[i:j]))
         if not _noise(x[max(i,h-8)*n:min(j,h+8)*n],sr):continue
         u=max(p,i-5)*n;v=(j+min(2,R-1))*n;f=n//2;w=np.zeros(v-u,np.float32);w[:f]=np.linspace(1,0,f);w[-f:]=np.linspace(0,1,f);a[u:v]=(a[u:v]*w).astype(np.int16);c+=1
+    return a,c
+def tail_breaths(a,sr):
+    """a breath that starts right after a word, without silence before it: the level dips and rises again as pure noise (18·28, 2026-12-29)"""
+    n=int(sr*.01);N=len(a)//n
+    if N<30:return a,0
+    x=a[:N*n].astype(np.float32);r=np.sqrt((x.reshape(-1,n)**2).mean(1));ref=np.percentile(r,90)
+    if ref<1:return a,0
+    db=20*np.log10(r/ref+1e-6);sm=np.convolve(np.pad(db,1,'edge'),np.ones(3)/3,'valid');L=np.flatnonzero(db>-22);a=a.copy();c=0
+    for p,v in zip(L[:-1],L[1:]):
+        u=p+1;e=u
+        if v-u<22:continue
+        while e<v and (db[e]>-50 or (e+2<v and db[e+1:e+3].max()>-50)):e+=1
+        if e-u<16:continue
+        if e>=v:
+            e=v-2
+            while e>u and db[e]>-27:e-=1
+        if e-u<16:continue
+        d=u+4+int(np.argmin(sm[u+4:max(u+5,e-10)]))
+        if sm[d:e].max()-sm[d]<4 or e-d<10 or np.median(db[d:e])<-44 or not _noise(x[(d+2)*n:e*n],sr):continue
+        w=range(e,max(e+1,v-1));k=next((i for i in w if db[i]<-55),None)
+        if k is None:k=min(range(max(d+8,v-9),v),key=lambda i:db[i])
+        if db[k]>-38:continue
+        s=d*n;t=k*n;f=int(.012*sr);g=n//2;m=np.zeros(t-s,np.float32);m[:f]=np.linspace(1,0,f);m[-g:]=np.linspace(0,1,g);a[s:t]=(a[s:t]*m).astype(np.int16);c+=1
     return a,c
 def _noise(s,sr):
     F=np.abs(np.fft.rfft(s*np.hanning(len(s))))**2;f=np.fft.rfftfreq(len(s),1/sr);c=(F*f).sum()/(F.sum()+1e-9)

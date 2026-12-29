@@ -220,7 +220,7 @@ def pause_gate(a,sr):
             j=i
             while j<k and (db[j]>-52 or (j+2<k and db[j+1:j+3].max()>-52)):j+=1
             H.append((i,j));i=j
-        H=[(i,j) for i,j in H if j-i>=8 and np.median(db[i:j])>-50 and db[i:j].max()<-34]
+        H=[(i,j) for i,j in H if j-i>=8 and np.median(db[i:j])>-50.5 and (db[i:j].max()<-34 or (i-p>=15 and (db[i:j]>-34).sum()<=3))]   # a mouth click may start the breath (1·4)
         for i,j in H:
             if i-p<=12:                                      # touches the word: only when it does not simply fade away
                 w=db[i:j];d=int(np.argmin(w[:max(1,len(w)//2)]))

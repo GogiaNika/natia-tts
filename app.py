@@ -90,7 +90,7 @@ def health():
     try:
         import pyworld;w=True
     except Exception as e:w=str(e)[:80]
-    return {'ok':True,'v':'clean-23','fall':w}
+    return {'ok':True,'v':'clean-24','fall':w}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -513,7 +513,7 @@ async def tts2_core(b):
     if pkinds:
         try:
             import pauses
-            if voice=='gemini:Kore':
+            if voice=='gemini:Kore' and os.environ.get('PASTE','0')=='1':   # off: one take, one timbre (owner, 2026-12-30)
                 arr,_np=pauses.clean_parebs(arr,SR,pkinds,ptexts)
                 if _np:print('PAREBS replaced',_np,flush=True)
             arr,_nb=pauses.no_breaths(arr,SR,ptexts)
@@ -522,15 +522,19 @@ async def tts2_core(b):
         except Exception as e:print('BREATHS',e,flush=True)
         try:
             import falls
-            _t1=time.time();arr,_nf=falls.no_questions(arr,SR,pkinds,ptexts)
+            _t1=time.time()
+            if os.environ.get('LOWER','0')=='1':arr,_nf=falls.no_questions(arr,SR,pkinds,ptexts)
+            else:   # only look, never touch the voice: re-synthesis sounded like a robot (owner, 2026-12-30)
+                _nf=0;falls.LEFT.clear();falls.LEFT.extend(t for k,t,s,e in falls.segs(arr,SR,pkinds,ptexts) if falls.rising(falls.probe(arr,SR,s,e),k))
             print('FALLS lowered',_nf,round(time.time()-_t1,1),'s',flush=True)
         except Exception as e:print('FALLS',e,flush=True)
     _ql=[];_bk='-';_wn=[]
     if pkinds:
         try:
             import bank,falls
-            if os.environ.get('BANK','1')!='1':raise RuntimeError('bank off')
-            _ql=list(falls.LEFT);arr,_b1,_b2=bank.put(arr,SR,pkinds,ptexts,voice);_bk='%d/%d'%(_b1,_b2);_ql=[t for t in _ql if _b2!=0 or t.rstrip('.').strip() not in bank.SETW];print('BANK placed/left',_bk,flush=True)
+            _ql=list(falls.LEFT)
+            if os.environ.get('PASTE','0')!='1':raise RuntimeError('paste off')
+            arr,_b1,_b2=bank.put(arr,SR,pkinds,ptexts,voice);_bk='%d/%d'%(_b1,_b2);_ql=[t for t in _ql if _b2!=0 or t.rstrip('.').strip() not in bank.SETW];print('BANK placed/left',_bk,flush=True)
         except Exception as e:print('BANK',e,flush=True)
     if pkinds and any(x+y=='os' for x,y in zip(pkinds,pkinds[1:])):
         try:

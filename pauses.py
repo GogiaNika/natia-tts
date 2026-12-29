@@ -122,6 +122,49 @@ def _breaths(a,sr,texts,qt):
             a[u:v]=(a[u:v]*m).astype(np.int16);nb+=1
     return a,nb
 
+# --- breaths that touch the next word, or come at the very start (owner request 2026-12-29). Works for French too: needs no text.
+# Measured on 2080 recordings: noise without pitch, 120 ms or longer, after a silence, between two loud words.
+def glued_breaths(a,sr):
+    n=int(sr*.01);N=len(a)//n;f0=a[:N*n].astype(np.float32).reshape(-1,n)
+    if N<30:return a,0
+    r=np.sqrt((f0**2).mean(1));ref=np.percentile(r,90)
+    if ref<1:return a,0
+    db=20*np.log10(r/ref+1e-6);L=np.flatnonzero(db>-22);B=[]
+    P=([(0,L[0])] if L[0]>10 else [])+[(L[i]+1,L[i+1]) for i in range(len(L)-1) if L[i+1]-L[i]>=22]
+    for u,v in P:
+        i=u
+        while i<v:
+            if db[i]<=-50:i+=1;continue
+            j=i
+            while j<v and (db[j]>-50 or (j+2<v and db[j+1:j+3].max()>-50)):j+=1
+            if i-u>=5 or u==0:
+                k=j
+                if j>=v:
+                    k=j-2
+                    while k>i and db[k]>-27:k-=1
+                if k-i>=12 and np.median(db[i:k])>=-44 and _noise(a[i*n:k*n].astype(np.float32),sr):B.append((i,k,v))
+            i=j
+    a=a.copy();h=n//2;M=len(a)//h;d=20*np.log10(np.sqrt((a[:M*h].astype(np.float32).reshape(-1,h)**2).mean(1))/ref+1e-6);c=0
+    for i,k,v in B:
+        s=2*i-3 if i>1 else 0
+        while s>0 and d[s-1]<=d[s] and d[s]>-60:s-=1
+        on=2*k
+        while on<min(M,2*v+4) and d[on]<-22:on+=1
+        w=range(2*k,max(2*k+1,on-1));e=next((x for x in w if d[x]<-55),None)
+        if e is None:e=min(range(max(s+10,on-18),max(s+11,on)),key=lambda x:d[x])
+        if d[e]>-38 or e-s<12:continue                    # no clear edge between the breath and the word: leave it
+        m=np.zeros((e-s)*h,np.float32);m[:h]=np.linspace(1,0,h);m[-h:]=np.linspace(0,1,h);a[s*h:e*h]=(a[s*h:e*h]*m).astype(np.int16);c+=1
+    return a,c
+def _noise(s,sr):
+    F=np.abs(np.fft.rfft(s*np.hanning(len(s))))**2;f=np.fft.rfftfreq(len(s),1/sr);c=(F*f).sum()/(F.sum()+1e-9)
+    if not 1200<c<3400:return False
+    w=1024;H=[np.abs(np.fft.rfft(s[q:q+w]*np.hanning(w)))**2 for q in range(0,max(1,len(s)-w),256)];M=np.mean(H,0)[5:280]+1e-3
+    if np.exp(np.log(M).mean())/M.mean()<=.1:return False
+    A=[]
+    for q in range(0,len(s)-700,300):
+        x=s[q:q+700]-s[q:q+700].mean();y=np.correlate(x,x,'full')[699:];A.append((y[52:280]/((x*x).sum()+1e-6)).max())
+    return bool(A) and float(np.median(A))<.30
+
 # --- "ფარებს" at the end of a sentence, Nino (Kore) only: Gemini often swallows the 'ბ'. The word is replaced with the same
 # voice's clean recording from 21·23 (owner approved the result in 23·8 on 2026-12-28) ---
 _PW=[None]

@@ -77,7 +77,8 @@ def lower(a,sr,p):
     q=m[E:E+2*xf];m[E:E+2*xf]=np.linspace(1,0,2*xf)[:len(q)]     # final unvoiced consonants stay original
     b=a.copy();b[p['i0']:p['i1']]=np.clip((x*(1-m)+y*m)*32768,-32767,32767).astype(np.int16);return b
 def rising(p,k='q'):
-    if p is None or p['cov']<=.5:return False
+    if p is None:return False
+    if p['cov']<=.5:return k in 'qs' and p['cov']>.35 and 4.5<p['jump']<9   # partly voiced last syllable: only a clear, plausible rise (3·34, 2026-12-29)
     return bool(p['jump']>2.8 or p['end']>3.5) if k in 'qs' else bool(p['end']>6)   # numbers and answers: only a clear 'question' rise
 def segs(a,sr,kinds,texts):
     K,T=split_label(kinds,texts)
@@ -94,6 +95,8 @@ def no_questions(a,sr,kinds,texts):
         if t.rstrip().endswith('?'):continue
         p=probe(a,sr,s,e)
         if rising(p,k):
-            a=lower(a,sr,p);n+=1
-            if rising(probe(a,sr,s,e),k):LEFT.append(t)
+            b=lower(a,sr,p);z=probe(b,sr,s,e)
+            if p['cov']<=.5 and (z is None or z['jump']>1):LEFT.append(t);continue   # weak pitch track and no real gain: keep the original, only warn
+            a=b;n+=1
+            if rising(z,k):LEFT.append(t)
     return a,n

@@ -90,7 +90,7 @@ def health():
     try:
         import pyworld;w=True
     except Exception as e:w=str(e)[:80]
-    return {'ok':True,'v':'bank-12','fall':w}
+    return {'ok':True,'v':'clean-13','fall':w}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -517,6 +517,7 @@ async def tts2_core(b):
                 arr,_np=pauses.clean_parebs(arr,SR,pkinds,ptexts)
                 if _np:print('PAREBS replaced',_np,flush=True)
             arr,_nb=pauses.no_breaths(arr,SR,ptexts)
+            arr,_ng=pauses.glued_breaths(arr,SR);_nb+=_ng
             if _nb:print('BREATHS removed',_nb,flush=True)
         except Exception as e:print('BREATHS',e,flush=True)
         try:
@@ -634,7 +635,12 @@ async def fr_voice_core(q,voice):
             except Exception as e:raise HTTPException(502,'edge-tts: '+str(e)[:200])
             ch.append(trim_sil(mp3_to_pcm(mp3,SR),SR));ch.append(np.zeros(int(SR*PAUSE[kk]*(1.3 if kk in 'qso' else 1.0)),dtype=np.int16))
     arr=np.concatenate(ch[:-1]).astype(np.float32);arr=(arr*(0.92*32767/(np.abs(arr).max() or 1))).astype(np.int16)
-    if voice.startswith('gemini'):arr=shorten_pauses(arr,SR)
+    if voice.startswith('gemini'):
+        arr=shorten_pauses(arr,SR)
+        try:
+            import pauses
+            arr,_ng=pauses.glued_breaths(arr,SR);print('BREATHS removed (fr)',_ng,flush=True)
+        except Exception as e:print('BREATHS',e,flush=True)
     arr=np.concatenate([np.zeros(int(SR*.15),dtype=np.int16),arr])
     with tempfile.NamedTemporaryFile(suffix='.m4a',delete=False) as tf:out=tf.name
     subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','pipe:0',*(['-filter:a','atempo=0.96'+((',highpass=f=80,equalizer=f=1000:t=q:w=1.4:g=-2,equalizer=f=3500:t=q:w=1:g=2.5,equalizer=f=8000:t=q:w=1:g=1.5,acompressor=threshold=-18dB:ratio=2.5,loudnorm=I=-18') if 'Vivienne' in voice else '')] if not voice.startswith('gemini') else []),'-c:a','aac','-b:a','48k','-ar','22050','-movflags','+faststart',out],input=arr.tobytes(),check=True)

@@ -93,7 +93,7 @@ def health():
     try:
         import falls;so=falls.selftest()
     except Exception as e:so=str(e)[:80]
-    return {'ok':True,'v':'clean-31','fall':w,'soft':so}
+    return {'ok':True,'v':'clean-32','fall':w,'soft':so}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -765,7 +765,9 @@ async def gtts(req:Request):
                 for c in st.get('content',[]):
                     if c.get('data'):return base64.b64decode(c['data'])
             raise RuntimeError('no audio: '+json.dumps(r)[:300])
-        body={'contents':[{'parts':[{'text':text}]}],'generationConfig':{'responseModalities':['AUDIO'],'speechConfig':{'voiceConfig':{'prebuiltVoiceConfig':{'voiceName':voice}}}}}
+        _p={'text':text}
+        if b.get('style'):_p['speechMetadata']={'style':str(b['style'])[:900]}   # one-off styled phrase (exam video instructions)
+        body={'contents':[{'role':'user','parts':[_p]}],'generationConfig':{'responseModalities':['AUDIO'],'speechConfig':{'voiceConfig':{'prebuiltVoiceConfig':{'voiceName':voice}}}}}
         rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%model,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
         r=json.loads(urllib.request.urlopen(rq,timeout=120).read())
         pcm=base64.b64decode(r['candidates'][0]['content']['parts'][0]['inlineData']['data'])

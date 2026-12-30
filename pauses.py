@@ -343,6 +343,13 @@ def setgaps(a,sr,kinds,texts):
         if not R:continue
         i,j=max(R,key=lambda u:u[1]-u[0]);L=(j-i)*.01
         if L<.06:continue
+        if L<T and L<.14:                              # hardly any silence here: it may be inside a word (26·30 "ა|ქვს", 26·37 "მოძრაო|ბა", 2026-12-30)
+            u=i                                        # length of the piece before / after, up to the next real pause
+            while u>0 and not q[max(0,u-12):u].all():u-=1
+            v=j
+            while v<N and not q[v:v+12].all():v+=1
+            if (p=='la' and not 68<=i-u<=130) or (k1=='l' and v-j<62) or k1=='s':
+                log.append((p,round(L,2),'kept'));continue
         x=a[i*n:j*n]==0;b=c=0;u=0                      # longest stretch of zeros inside
         while u<len(x):
             if x[u]:

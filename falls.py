@@ -84,7 +84,15 @@ def soften(a,sr,p,k='q',drop=3.0):
         call(T,'Add point',t,g)
     call([T,M],'Replace pitch tier');y=call(M,'Get resynthesis (overlap-add)').values[0];y=np.pad(y,(0,max(0,len(x)-len(y))))[:len(x)]
     i,j=int(st*sr),int(en*sr);w=int(.008*sr);m=np.zeros(len(x));m[i:j]=1;m[max(0,i-w):i]=np.linspace(0,1,w)[-min(w,i):] if i else 0;q=m[j:j+w];m[j:j+w]=np.linspace(1,0,w)[:len(q)]
-    e0,e1=np.sqrt((x[i:j]**2).mean()),np.sqrt((y[i:j]**2).mean());y=y*np.clip(e0/(e1+1e-9),.7,1.4)
+    e0,e1=np.sqrt((x[i:j]**2).mean()),np.sqrt((y[i:j]**2).mean());y=y*np.clip(e0/(e1+1e-9),.7,1.0)
+    # a long last vowel without its rise is heard as a double one ("ეხებაა", 27.16): let it die away sooner, as at the end of a statement
+    h=int(.005*sr);R=np.array([np.sqrt((x[u:u+2*h]**2).mean()) for u in range(0,len(x)-2*h,h)]);u=min(p.get('c',c),len(R)-1);z0=max(kk,1);pk=z0+int(np.argmax(R[z0:u+1])) if u>z0 else z0
+    o=pk
+    while o>z0 and R[o-1]>.5*R[pk]:o-=1
+    tail=R[min(len(R)-1,c+6):min(len(R),c+22)]
+    if (c-o)*.005>.17 and (len(tail)==0 or tail.max()<.12*R[pk]):
+        g=np.ones(len(x));q0,q1=int((o*.005+.085)*sr),int((o*.005+.185)*sr);g[q0:q1]=np.cos(np.linspace(0,np.pi/2,q1-q0))[:len(g[q0:q1])]**1.5;g[q1:]=0;y=y*g
+        en=len(x)/sr-.012;j=int(en*sr);m[i:j]=1;m[j:]=0;q=m[j:j+w];m[j:j+w]=np.linspace(1,0,w)[:len(q)]
     z=x*(1-m)+y*m
     if _hnr(z,sr,st,c*.005)<_hnr(x,sr,st,c*.005)-3.5:return None      # rough, "croaking" result: keep the original
     b=a.copy();b[p['i0']:p['i1']]=np.where(m>0,np.clip(np.round(z*32768),-32767,32767),a[p['i0']:p['i1']]).astype(np.int16);return b
@@ -112,5 +120,5 @@ def selftest():
         p=dict(i0=0,i1=len(x),x=x,k=100,c=168,b=5,lv=130.);y=soften((x*32768).astype(np.int16),sr,p)
         if y is None:_ST.append('refused')
         else:
-            g=_acf(y.astype(float)/32768,sr,200)[150:165];g=g[g>0];_ST.append(bool(len(g) and np.median(g)<140))
+            g=_acf(y.astype(float)/32768,sr,200)[120:133];g=g[g>0];_ST.append(bool(len(g) and np.median(g)<140))
     return _ST[0]

@@ -320,3 +320,48 @@ def clean_parebs(a,sr,kinds,texts):
         post=b[s1:].copy();h=min(f,len(post));post[:h]*=np.linspace(0,1,h)
         b=np.concatenate([pre,x,post]);cnt+=1
     return (np.clip(b,-32767,32767).astype(np.int16),cnt) if cnt else (a,0)
+
+# --- exact pauses between the parts of a Georgian recording (owner's numbers, 2026-12-30) ---
+GAPS={'ql':.40,'sl':.40,'la':.35,'al':.45,'yl':.40,'as':.60,'qs':.60}   # y = a one-word answer დიახ / არა
+def setgaps(a,sr,kinds,texts):
+    """only silence is inserted or removed (complete zeros), never a sample of speech. Returns (audio, [(pair, before, after)])"""
+    from falls import segs
+    S=segs(a,sr,kinds,texts);n=int(sr*.01);N=len(a)//n
+    if len(S)<2 or N<30:return a,[]
+    r=_rms(a,n);q=r<.02*np.percentile(r,90);E=[];log=[]
+    for (k,t,s,e),(k1,t1,s1,e1) in zip(S,S[1:]):
+        w=t.strip(' .');p=('y' if k=='a' and w in('დიახ','არა') and k1=='l' else k)+k1;T=GAPS.get(p)
+        if T is None:continue
+        lo=max(0,int(e*100)-12);hi=min(N,int(s1*100)+12);R=[];i=lo
+        while i<hi:
+            if q[i]:
+                j=i
+                while j<N and q[j]:j+=1
+                while i>0 and q[i-1]:i-=1
+                R.append((i,j));i=j
+            else:i+=1
+        if not R:continue
+        i,j=max(R,key=lambda u:u[1]-u[0]);L=(j-i)*.01
+        if L<.06:continue
+        x=a[i*n:j*n]==0;b=c=0;u=0                      # longest stretch of zeros inside
+        while u<len(x):
+            if x[u]:
+                v=u
+                while v<len(x) and x[v]:v+=1
+                if v-u>c-b:b,c=u,v
+                u=v
+            else:u+=1
+        d=int(round((T-L)*sr))
+        if d<0:
+            d=-min(-d,max(0,(c-b)-int(.02*sr)))
+            if d>-int(.015*sr):continue
+            m=i*n+(b+c)//2;E.append((m+d//2,m+d//2-d,0))     # drop zeros around the middle
+        elif d>int(.015*sr):
+            m=i*n+((b+c)//2 if c-b>int(.02*sr) else int(np.argmin(r[i:j]))*n+n//2);E.append((m,m,d))
+        else:continue
+        log.append((p,round(L,2),round(L+d/sr,2)))
+    out=[];z=0
+    for x,y,d in sorted(E):
+        if x<z:continue
+        out+=[a[z:x],np.zeros(d,np.int16)];z=y
+    out.append(a[z:]);return np.concatenate(out).astype(np.int16),log

@@ -90,7 +90,7 @@ def health():
     try:
         import pyworld;w=True
     except Exception as e:w=str(e)[:80]
-    return {'ok':True,'v':'clean-25','fall':w}
+    return {'ok':True,'v':'clean-26','fall':w}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -546,6 +546,9 @@ async def tts2_core(b):
             import pauses
             arr,_nl=pauses.glued_breaths(arr,SR);print('BREATHS last pass',_nl,flush=True)
         except Exception as e:print('BREATHS',e,flush=True)
+        try:   # the owner's exact pauses (2026-12-30); only silence is changed
+            arr,_gl=pauses.setgaps(arr,SR,pkinds,ptexts);print('GAPS',_gl,flush=True)
+        except Exception as e:print('GAPS',e,flush=True)
     if pkinds:
         try:
             import check

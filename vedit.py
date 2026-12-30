@@ -32,12 +32,16 @@ def low(x,a,b,k):
     """k 1..3: the marked place goes down towards its end like the end of a statement"""
     import parselmouth as pm
     from parselmouth.praat import call
-    i,j,s,e=_ctx(x,a,b);M=call(pm.Sound(x[i:j],SR),'To Manipulation',.005,70,420);T,P=_pts(M)
+    h=int(.01*SR);c=e1=b                                # the same syllable goes on after the mark: carry the low tone to its end
+    while c<min(len(x)/SR-.02,b+.32):
+        if np.sqrt((x[int(c*SR):int(c*SR)+h]**2).mean())<.006:e1=c;break
+        c+=.01
+    i,j,s,e0=_ctx(x,a,b);j=min(len(x),max(j,int((e1+.2)*SR)));e=e1-i/SR;M=call(pm.Sound(x[i:j],SR),'To Manipulation',.005,70,420);T,P=_pts(M)
     B=[f for t,f in P if s-.25<=t<s-.01];I=[f for t,f in P if s<=t<=e]
     if not I:return x
     st=float(np.median(B)) if len(B)>=5 else float(np.median(I));st=min(st,I[0]*1.02);hi=st*2**(-.3/12);lo=max(75,st*2**(-{1:1.5,2:3.5,3:6}[k]/12));call(T,'Remove points between',0,(j-i)/SR)
     for t,f in P:
-        if s<=t<=e:q=hi+(lo-hi)*(t-s)/max(.01,e-s);m=min(1,(t-s)/.03);f=max(f**(1-m)*min(f*2**(-.5*(k-1)/12),q)**m,f/2.2)
+        if s<=t<=e:q=hi+(lo-hi)*min(1,(t-s)/max(.01,e0-s));m=min(1,(t-s)/.03);f=max(f**(1-m)*min(f*2**(-.5*(k-1)/12),q)**m,f/2.2)
         call(T,'Add point',t,f)
     call([T,M],'Replace pitch tier');y=call(M,'Get resynthesis (overlap-add)').values[0];u,v=int(s*SR),int(e*SR);y=y*np.clip(np.sqrt((x[i:j][u:v]**2).mean()/((y[u:v]**2).mean()+1e-12)),.6,1.1)
     return _mix(x,i,j,y,s,e)

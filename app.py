@@ -90,7 +90,7 @@ def health():
     try:
         import pyworld;w=True
     except Exception as e:w=str(e)[:80]
-    return {'ok':True,'v':'clean-27','fall':w}
+    return {'ok':True,'v':'clean-28','fall':w}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -549,6 +549,11 @@ async def tts2_core(b):
         try:   # the owner's exact pauses (2026-12-30); only silence is changed
             arr,_gl=pauses.setgaps(arr,SR,pkinds,ptexts);print('GAPS',_gl,flush=True)
         except Exception as e:print('GAPS',e,flush=True)
+    if voice.startswith('gemini'):
+        try:   # no mouth clicks in the pauses, the same loudness for every voice (owner, 2026-12-30)
+            import pauses
+            arr,_cl=pauses.declick(arr,SR);arr,_lg=pauses.level(arr,SR);print('CLICKS',_cl,'LEVEL',_lg,'dB',flush=True)
+        except Exception as e:print('LEVEL',e,flush=True)
     if pkinds:
         try:
             import check

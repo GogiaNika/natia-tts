@@ -372,3 +372,37 @@ def setgaps(a,sr,kinds,texts):
         if x<z:continue
         out+=[a[z:x],np.zeros(d,np.int16)];z=y
     out.append(a[z:]);return np.concatenate(out).astype(np.int16),log
+
+# --- one loudness for every new voice, and no mouth clicks in the pauses (owner request 2026-12-30) ---
+def declick(a,sr):
+    """a click = 60 ms or shorter, alone in a pause: 100 ms+ of quiet before it and 90 ms+ after it (or the end of the recording).
+    Bursts nearer to a word are left: they are consonants (პ, ქ, ტ) or their release."""
+    n=int(sr*.005);N=len(a)//n
+    if N<60:return a,0
+    r=np.sqrt((a[:N*n].astype(np.float32).reshape(-1,n)**2).mean(1))+.01;d=20*np.log10(r/np.percentile(r,90));I=[];i=0;a=a.copy();c=0
+    while i<N:
+        if d[i]>-50:
+            j=i
+            while j<N and d[j]>-50:j+=1
+            I.append((i,j));i=j
+        else:i+=1
+    for k in range(1,len(I)):
+        i,j=I[k];b=i-I[k-1][1];e=I[k+1][0]-j if k+1<len(I) else 999
+        if j-i<=12 and b>=20 and e>=18:a[max(0,i-3)*n:min(N,j+3)*n]=0;c+=1
+    return a,c
+def loudness(x,sr):
+    """integrated loudness (ITU-R BS.1770, mono) of float audio -1..1"""
+    f=np.fft.rfftfreq(len(x),1/sr);z=np.exp(-2j*np.pi*f/48000)          # the 48 kHz filter pair of the standard, applied by its size only
+    H=np.abs((1.53512485958697-2.69169618940638*z+1.19839281085285*z*z)/(1-1.69065929318241*z+.73248077421585*z*z)*(1-2*z+z*z)/(1-1.99004745483398*z+.99007225036621*z*z))
+    y=np.fft.irfft(np.fft.rfft(x)*H,len(x));h=int(sr*.1);M=len(y)//h
+    if M<4:return None
+    p=(y[:M*h].reshape(-1,h)**2).mean(1);p=(p[:-3]+p[1:-2]+p[2:-1]+p[3:])/4;L=lambda v:-.691+10*np.log10(v+1e-12);g=p[L(p)>-70]
+    if not len(g):return None
+    g=g[L(g)>L(g.mean())-10];return float(L(g.mean()))
+def level(a,sr,target=-16.5,peak=.89):
+    """same loudness for every recording: one gain for the whole of it, and a soft peak limiter. Tone, pitch and pauses stay."""
+    x=a.astype(np.float64)/32768;L=loudness(x,sr)
+    if L is None or not -45<L<0:return a,None
+    g=float(np.clip(target-L,-9,12));y=x*10**(g/20);n=int(sr*.004);e=np.abs(y);m=np.pad(e,n,'edge')
+    w=np.lib.stride_tricks.sliding_window_view(m,2*n+1).max(1);k=np.minimum(1,peak/np.maximum(w,1e-6));h=np.hanning(2*n+3)[1:-1];k=np.convolve(np.pad(k,n,'edge'),h/h.sum(),'valid')
+    return (np.clip(y*k,-.98,.98)*32767).astype(np.int16),round(g,1)

@@ -97,8 +97,20 @@ def no_questions(a,sr,kinds,texts):
         if rising(p,k):
             ok=None
             for d in (3.0,5.0):
-                b=soften(a,sr,p,k,d)
+                try:b=soften(a,sr,p,k,d)
+                except Exception as e_:print('SOFTEN',e_,flush=True);b=None
                 if b is not None and not rising(probe(b,sr,s,e),k):ok=b;break
             if ok is None:LEFT.append(t);continue     # keep the original untouched and warn
             a=ok;n+=1
     return a,n
+_ST=[]
+def selftest():
+    """a synthetic two-syllable tone that rises like a question must come out lowered (used by /health)"""
+    if not _ST:
+        sr=22050;t=np.arange(int(1.0*sr))/sr;f=np.where(t<.45,130,130+(t-.45)*180);ph=2*np.pi*np.cumsum(f)/sr
+        env=np.clip(np.minimum(t/.05,1),0,1)*np.where((t>.42)&(t<.5),.12,1)*np.where(t>.85,0,1);x=sum(np.sin(h*ph)/h for h in range(1,12))*env*.2
+        p=dict(i0=0,i1=len(x),x=x,k=100,c=168,b=5,lv=130.);y=soften((x*32768).astype(np.int16),sr,p)
+        if y is None:_ST.append('refused')
+        else:
+            g=_acf(y.astype(float)/32768,sr,200)[150:165];g=g[g>0];_ST.append(bool(len(g) and np.median(g)<140))
+    return _ST[0]

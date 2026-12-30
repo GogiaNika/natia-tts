@@ -90,7 +90,7 @@ def health():
     try:
         import pyworld;w=True
     except Exception as e:w=str(e)[:80]
-    return {'ok':True,'v':'clean-28','fall':w}
+    return {'ok':True,'v':'clean-29','fall':w}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -523,8 +523,8 @@ async def tts2_core(b):
         try:
             import falls
             _t1=time.time()
-            if os.environ.get('LOWER','0')=='1':arr,_nf=falls.no_questions(arr,SR,pkinds,ptexts)
-            else:   # only look, never touch the voice: re-synthesis sounded like a robot (owner, 2026-12-30)
+            if os.environ.get('SOFTEN','1')=='1':arr,_nf=falls.no_questions(arr,SR,pkinds,ptexts)   # PSOLA on the last syllable only (owner, 2026-12-30)
+            else:   # only look, never touch the voice
                 _nf=0;falls.LEFT.clear();falls.LEFT.extend(t for k,t,s,e in falls.segs(arr,SR,pkinds,ptexts) if falls.rising(falls.probe(arr,SR,s,e),k))
             print('FALLS lowered',_nf,round(time.time()-_t1,1),'s',flush=True)
         except Exception as e:print('FALLS',e,flush=True)

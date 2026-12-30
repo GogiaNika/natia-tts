@@ -51,31 +51,6 @@ def probe(a,sr,s,e):
     wide=med(max(0,p1-60),k);cov=VA[k:c].mean()
     lv2=min(lv,wide or lv);top=st(med(k+2,c-1,80));end=st(med(max(k,c-9),c));core=st(med(k+1,min(c,p2+8)))
     return dict(i0=i0,i1=i1,x=x,f=f,t=t,k=k,c=c,b=b,lv=lv2,jump=core,end=end,top=top,cov=cov)
-def lower(a,sr,p):
-    import pyworld as pw
-    x,f,t,k,c=p['x'],p['f'].copy(),p['t'],p['k'],p['c']
-    sp=pw.cheaptrick(x,f,t,sr);ap=pw.d4c(x,f,t,sr);g=f.copy()
-    # start a little before the syllable when it is glued to the previous one
-    glued=k>p['b'];st=max(p['b'],k-8) if glued else k
-    lv=min(p['lv'],240)
-    for i in range(st,len(f)):
-        if f[i]>0:
-            if i>=c:g[i]=0;continue
-            w=max(0,i-k)/max(1,c-1-k);tg=max(88,lv*2**((-.3-3.0*w)/12));m=min(1,(i-st+1)/8) if glued else 1
-            g[i]=f[i]**(1-m)*min(f[i],tg)**m
-    y=pw.synthesize(g,sp,ap,sr,5);n=min(len(y),len(x));y=np.pad(y[:n],(0,len(x)-n))
-    J=int(st*.005*sr);lo=max(0,J-int(.05*sr));w=int(.0075*sr)
-    cut=J if glued else min(range(lo,max(lo+1,J),55),key=lambda j:float((x[j:j+w]**2).mean()))
-    if glued:   # join in phase: best match of the two waves near the point
-        L=int(.012*sr);best=(-9,0)
-        for d in range(-int(.006*sr),int(.006*sr)):
-            u=x[cut:cut+L];z=y[cut+d:cut+d+L]
-            if len(z)==L:best=max(best,(float((u*z).sum()/np.sqrt((u**2).sum()*(z**2).sum()+1e-12)),d))
-        y=np.roll(y,-best[1])
-    E=min(len(x),int(c*.005*sr));y*=np.sqrt((x[cut:E]**2).mean()/((y[cut:E]**2).mean()+1e-12))
-    xf=int(.01*sr if glued else .006*sr);m=np.zeros(len(x));m[cut:cut+xf]=np.linspace(0,1,len(m[cut:cut+xf]));m[cut+xf:E]=1
-    q=m[E:E+2*xf];m[E:E+2*xf]=np.linspace(1,0,2*xf)[:len(q)]     # final unvoiced consonants stay original
-    b=a.copy();b[p['i0']:p['i1']]=np.clip((x*(1-m)+y*m)*32768,-32767,32767).astype(np.int16);return b
 def rising(p,k='q'):
     if p is None:return False
     if p['cov']<=.5:return k in 'qs' and p['cov']>.35 and 3<p['jump']<9   # partly voiced last syllable: only a clear, plausible rise (3·34, 2026-12-29)
@@ -88,6 +63,31 @@ def segs(a,sr,kinds,texts):
     else:return []
     from pauses import sils
     _,b0,e0=sils(a,sr);return list(zip(K,T,[b0]+[v for u,v in z[0]],[u for u,v in z[0]]+[e0]))
+def _hnr(x,sr,a,b):
+    import parselmouth as pm
+    from parselmouth.praat import call
+    H=call(pm.Sound(x,sr),'To Harmonicity (cc)',.01,75,.1,1.0);v=[h for t,h in zip(H.xs(),H.values[0]) if a<t<b and h>-50];return float(np.median(v)) if v else 0.
+def soften(a,sr,p,k='q',drop=3.0):
+    """lower only the raised last syllable by moving its own pitch periods (PSOLA): nothing is re-synthesised, the length stays,
+    everything outside stays sample-identical. None when the change would be too big to sound natural (owner request 2026-12-30)"""
+    import parselmouth as pm
+    from parselmouth.praat import call
+    x=p['x'];kk,c=p['k'],p['c'];st=max(p['b'],kk-6)*.005 if kk>p['b'] else kk*.005;en=min(len(x)/sr-.012,c*.005+.04)
+    M=call(pm.Sound(x,sr),'To Manipulation',.005,70,420);T=call(M,'Extract pitch tier');n=call(T,'Get number of points')
+    P=[(call(T,'Get time from index',i),call(T,'Get value at index',i)) for i in range(1,n+1)]
+    lv=min(p['lv'],220);t0=st+.03;t1=max(t0+.05,c*.005);hi=lv*2**(-.4/12);lo=max(80,lv*2**(-drop/12))
+    call(T,'Remove points between',0,len(x)/sr)
+    for t,f in P:
+        g=f
+        if st<=t<=en:
+            q=hi+(lo-hi)*min(1,max(0,(t-t0)/(t1-t0)));m=min(1,(t-st)/.03);g=max(f**(1-m)*min(f,q)**m,f/2.2)      # never more than about one octave
+        call(T,'Add point',t,g)
+    call([T,M],'Replace pitch tier');y=call(M,'Get resynthesis (overlap-add)').values[0];y=np.pad(y,(0,max(0,len(x)-len(y))))[:len(x)]
+    i,j=int(st*sr),int(en*sr);w=int(.008*sr);m=np.zeros(len(x));m[i:j]=1;m[max(0,i-w):i]=np.linspace(0,1,w)[-min(w,i):] if i else 0;q=m[j:j+w];m[j:j+w]=np.linspace(1,0,w)[:len(q)]
+    e0,e1=np.sqrt((x[i:j]**2).mean()),np.sqrt((y[i:j]**2).mean());y=y*np.clip(e0/(e1+1e-9),.7,1.4)
+    z=x*(1-m)+y*m
+    if _hnr(z,sr,st,c*.005)<_hnr(x,sr,st,c*.005)-3.5:return None      # rough, "croaking" result: keep the original
+    b=a.copy();b[p['i0']:p['i1']]=np.where(m>0,np.clip(np.round(z*32768),-32767,32767),a[p['i0']:p['i1']]).astype(np.int16);return b
 LEFT=[]   # sentences that still end high after the repair (read by check.py)
 def no_questions(a,sr,kinds,texts):
     n=0;LEFT.clear()
@@ -95,8 +95,10 @@ def no_questions(a,sr,kinds,texts):
         if t.rstrip().endswith('?'):continue
         p=probe(a,sr,s,e)
         if rising(p,k):
-            b=lower(a,sr,p);z=probe(b,sr,s,e)
-            if p['cov']<=.5 and (z is None or z['jump']>1):LEFT.append(t);continue   # weak pitch track and no real gain: keep the original, only warn
-            a=b;n+=1
-            if rising(z,k):LEFT.append(t)
+            ok=None
+            for d in (3.0,5.0):
+                b=soften(a,sr,p,k,d)
+                if b is not None and not rising(probe(b,sr,s,e),k):ok=b;break
+            if ok is None:LEFT.append(t);continue     # keep the original untouched and warn
+            a=ok;n+=1
     return a,n

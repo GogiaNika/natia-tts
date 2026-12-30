@@ -4,3 +4,4 @@ numpy
 sherpa-onnx==1.13.8
 edge-tts
 pyworld-prebuilt==0.3.6.post1
+praat-parselmouth==0.4.7

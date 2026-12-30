@@ -93,7 +93,7 @@ def health():
     try:
         import falls;so=falls.selftest()
     except Exception as e:so=str(e)[:80]
-    return {'ok':True,'v':'clean-32','fall':w,'soft':so}
+    return {'ok':True,'v':'clean-33','fall':w,'soft':so}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -165,6 +165,38 @@ async def fixka(req:Request):
     b=await req.json();it=b.get('items')
     if not isinstance(it,list) or not it or len(it)>60 or any((not isinstance(x,str)) or len(x)>800 for x in it):raise HTTPException(400,'bad items')
     return {'items':await asyncio.to_thread(gfix,it)}
+# word order for the voice (owner request 2026-12-30): Gemini often swallows the last syllable of a sentence that ends in -ებს/-ობს. Only the ORDER of the words may change.
+REOP="""Input: JSON array of {"ka":"Georgian sentence from a driving theory exam","fr":"French original","ans":["answers that follow this question, may be empty"]}.
+The Georgian sentence ends with a word in -ბს (ამცირებს, ფარებს, მოქმედებს...). Give the same sentence with the words in another order, so that its LAST word does not end in -ბს.
+Rules: use exactly the same words, each once, unchanged letter for letter, nothing added or dropped; only the order changes. The result must be natural, fluent Georgian that a teacher would really say, with the same meaning; keep an adjective next to its noun and a negation (არ, ვერ, არასდროს) directly before its verb. It must be a plain statement, never sound like a question. Keep the final colon if there is one.
+Return an empty string when this is impossible or would sound strange, and also when the sentence is completed by its answers (the answers continue the last word, e.g. "ეს ნიშანი მიუთითებს:" + "სკოლაზე").
+Return ONLY a JSON array of strings, same length and order as the input."""
+def _wset(t):return sorted(re.findall(r'[^\W_]+',str(t)))
+def reord(items):
+    body=json.dumps({'contents':[{'parts':[{'text':REOP+'\nINPUT:\n'+json.dumps(items,ensure_ascii=False)}]}],'generationConfig':{'responseMimeType':'application/json','temperature':0.2}}).encode();errs=[]
+    for m in ('gemini-3.8-flash','gemini-flash-latest','gemini-flash-lite-latest'):
+        rq=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'%m,data=body,headers={'Content-Type':'application/json','x-goog-api-key':GKEY})
+        try:
+            out=json.loads(json.loads(urllib.request.urlopen(rq,timeout=40).read())['candidates'][0]['content']['parts'][0]['text'])
+            if isinstance(out,list) and len(out)==len(items):
+                r=[]
+                for x,it in zip(out,items):
+                    x=re.sub(r'\s+',' ',str(x or '')).strip();ok=bool(x) and x!=it['ka'].strip() and _wset(x)==_wset(it['ka']) and not re.search(r'ბს\W*$',x) and '?' not in x
+                    if ok:x=x.rstrip(' .:')+(':' if it['ka'].rstrip().endswith(':') else '')
+                    r.append(x if ok else '')
+                return r
+            errs.append(m+': bad shape')
+        except urllib.error.HTTPError as e:errs.append('%s: %s'%(m,e.code))
+        except Exception as e:errs.append(m+': '+str(e)[:80])
+    raise HTTPException(502,'gemini: '+' | '.join(errs)[:300])
+@app.post('/reord')
+async def reord_(req:Request):
+    if not KEY or req.headers.get('x-key')!=KEY:raise HTTPException(401,'bad key')
+    if not GKEY:raise HTTPException(503,'GEMINI_KEY not set')
+    b=await req.json();it=b.get('items')
+    if not isinstance(it,list) or not it or len(it)>40 or any(not isinstance(x,dict) or not isinstance(x.get('ka'),str) or len(x['ka'])>500 for x in it):raise HTTPException(400,'bad items')
+    it=[{'ka':x['ka'],'fr':str(x.get('fr') or '')[:500],'ans':[str(y)[:160] for y in (x.get('ans') or [])[:5]]} for x in it]
+    return {'items':await asyncio.to_thread(reord,it)}
 REFP=("""You edit Georgian translations of French driving theory exam (code de la route) texts. Input: JSON array of {"fr":"French original","ka":"current Georgian","k":"q"|"a"} and MODE.
 MODE refine: polish the Georgian so it is natural, simple and clear, keeping the exact meaning, numbers and negation of the French. Prefer lively, everyday spoken Georgian, the way a person would say it aloud, over bookish or bureaucratic wording, short sentences, common words; keep the official terms listed below. MODE short: make the Georgian shorter (fewer words) with the same meaning, numbers and negation.
 WORK LIKE A PROFESSIONAL FRENCH-TO-GEORGIAN TRANSLATOR AND EDITOR, NOT A WORD-BY-WORD CORRECTOR: translate the French original afresh as an experienced professional translator would, faithful to meaning and register, idiomatic and fluent, and use the current Georgian only as a draft that you may fully rewrite; first understand the meaning of the whole French sentence and of the question together with its answers (an answer must grammatically and logically complete the question before it, e.g. matching case endings), then rewrite the Georgian sentence from scratch the way a native author of a driving licence test would say it, with natural word order, natural verbs and collocations, no French syntax and no calques. Change as many words as needed, restructure freely, but never change the meaning, numbers or negation. NEVER spell numbers in words and never change a digit: keep every number and unit exactly as digits, e.g. 1,50 მეტრს stays 1,50 მეტრს. Write numbers and units in plain written form (e.g. 1,50 მეტრს, not 1,50 -მეტრს), with no stray spaces or hyphens. Do not copy the current wording if a clearly better natural phrasing exists.

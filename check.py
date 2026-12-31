@@ -21,6 +21,41 @@ def swallowed(a,sr,s,e):
     while q>0 and zc[q]>.3:q-=1
     if q<=30:return None
     v=np.where(zc<.25,np.convolve(20*np.log10(r),np.ones(4)/4,'same'),-99.);return float(v[:max(1,q-26)].max()-v[max(0,q-24):q+1].max())
+def crackle(a,sr,S):
+    """owner request 2026-12-31: a robot-like voice. (1) the answer number is suddenly said low and flat, (2) a long crackling (creaky) stretch"""
+    import parselmouth as pm
+    x=a.astype(np.float64)/32768;s=pm.Sound(x,sr);P=s.to_pitch(.01,60,420);t=P.xs();f=P.selected_array['frequency'];H=s.to_harmonicity_cc(.01,70,.1,1.0);hv=np.interp(t,H.xs(),np.where(H.values[0]<-100,-20,H.values[0]))
+    ok=(f>0)&(hv>7)
+    if ok.sum()<60:return []
+    M=float(np.median(f[ok]));W=[]
+    for k,tx,b,e in S:
+        m=re.match(r'(პასუხი [ა-ჰ]+)',tx)
+        if not m:continue
+        i=np.where((t>=b+.3)&(t<=min(e,b+1.25)))[0];R=[];c=[]
+        for j in i:
+            if ok[j] and (not c or j-c[-1]<=2):c.append(j)
+            else:
+                if len(c)>=14:R.append(c)
+                c=[j] if ok[j] else []
+        if len(c)>=14:R.append(c)
+        for c in R:
+            v=f[c];med=float(np.median(v))
+            if v[:3].mean()<128 and v.max()<136 and 12*np.log2(np.percentile(v,95)/np.percentile(v,5))<4.6 and 12*np.log2(med/M)<-5.7:W.append('რობოტივით ისმის '+_q(m.group(1)));break
+    h=int(.01*sr);n=len(x)//h-4
+    if n>50:
+        r=np.array([np.sqrt(np.mean(x[i*h:i*h+3*h]**2))+1e-6 for i in range(n)]);db=20*np.log10(r/np.percentile(r,92));z=np.array([np.mean(np.diff(np.sign(x[i*h:i*h+3*h]))!=0)*sr/2 for i in range(n)]);q=np.arange(n)*.01+.015
+        c=(db>-17)&(z<1500)&(np.interp(q,t,hv)<6.5)&(np.interp(q,t,f)<150);i=0
+        while i<n:
+            if not c[i]:i+=1;continue
+            j=k=i;g=0
+            while j+1<n and g<=3:
+                j+=1
+                if c[j]:k=j;g=0
+                else:g+=1
+            if c[i:k+1].sum()>=30:
+                y=(i+k)*.005+.015;w=[tx for kk,tx,b,e in S if b-.1<=y<=e+.1];W.append('ხრინწიანი ხმაა '+_q(w[0] if w else 'შუაში'))
+            i=k+1
+    return W[:2]
 def report(a,sr,kinds,texts,voice,pgap='-',qleft=()):
     S=segs(a,sr,kinds,texts);W=[]
     if not S:return ['ბოლომდე ვერ შევამოწმე, თვითონ მოუსმინე']
@@ -45,4 +80,6 @@ def report(a,sr,kinds,texts,voice,pgap='-',qleft=()):
     if len(P)>1:
         lo=min(P);hi=max(P);m=float(np.median([p[0] for p in P]))
         if hi[0]-lo[0]>TONE.get(voice,9):W.append('ტონი იცვლება '+_q((hi if hi[0]-m>=m-lo[0] else lo)[1]))
-    return W[:4]
+    try:W[1:1]=crackle(a,sr,S)
+    except Exception:pass
+    return W[:5]

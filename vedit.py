@@ -69,8 +69,13 @@ def vol(x,a,b,db):
     return y
 def mute(x,a,b):
     g=np.ones(len(x));u,v=int(a*SR),int(b*SR);w=min(int(.006*SR),(v-u)//2);g[u:v]=0;g[u:u+w]=np.linspace(1,0,w);g[v-w:v]=np.linspace(0,1,w);return x*g
-def run(x,ops):
+def run(x,ops,found=None):
     for o in ops[:60]:
+        if o.get('t')=='clean':      # clicks and breaths, found by itself (owner request 2027-01-01)
+            import clean
+            x,F=clean.clean(x,(o.get('w') or [])[:400],[int(i) for i in (o.get('flip') or [])][:200])
+            if found is not None:found[:]=F
+            continue
         n=len(x)/SR;a=max(0,float(o['a']));b=min(n-.001,float(o['b']));t=o['t']
         if t=='low':b=min(b,a+3)
         if not(b-a>=.02) or t not in('low','short','cut','fade','vol','mute'):continue
@@ -110,5 +115,5 @@ def look(x):
 def peaks(x,n=200):
     h=SR//n;m=len(x)//h;y=np.abs(x[:m*h]).reshape(m,h).max(1);return np.round(np.minimum(1,y)*99).astype(int).tolist()
 def edit(b,ops):
-    x=run(dec(b),ops);r=dict(dur=round(len(x)/SR,3),pk=peaks(x),segs=look(x))
+    F=[];x=run(dec(b),ops,F);r=dict(found=[{**q,'a':float(q['a']),'b':float(q['b'])} for q in F],dur=round(len(x)/SR,3),pk=peaks(x),segs=look(x))
     r['aud']=base64.b64encode(enc(x)).decode() if ops else '';return r

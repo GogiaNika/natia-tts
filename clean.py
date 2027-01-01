@@ -42,7 +42,7 @@ def find(x,W=None):
         p=max((e for s,e in SP if e<=i),default=None);q=min((s for s,e in SP if s>=j),default=None);L=j-i;t='click' if L<=12 else 'air'
         if db[i:j].max()<ref-50:continue
         ok=True
-        if q is not None and q-j<(20 if L<=12 else 12):w=nxt(q*T);ok=bool(w) and (w[2][:1] in tuple(VOW+SON) or L<=8 and q-j>=3 and w[2][:1] in tuple('ბდგზძჯ') and closing(q) or L<=8 and q-j>=5 and (own(q) or own(q+1) or own(q+2)))
+        if q is not None and q-j<(20 if L<=12 else 12):w=nxt(q*T);ok=bool(w) and (head(w) or w[2][:1] in tuple(VOW) and t=='click' or L<=8 and q-j>=3 and w[2][:1] in tuple('ბდგზძჯ') and closing(q) or L<=8 and q-j>=5 and (own(q) or own(q+1) or own(q+2)))
         if p is not None and i-p<(40 if L<=12 else 30):w=prv(p*T);ok=ok and tail(w)
         add(i,j,t,ok and L<=160)
     for i,j in SP:

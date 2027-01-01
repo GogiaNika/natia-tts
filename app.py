@@ -93,7 +93,7 @@ def health():
     try:
         import falls;so=falls.selftest()
     except Exception as e:so=str(e)[:80]
-    return {'ok':True,'v':'clean-40','fall':w,'soft':so}
+    return {'ok':True,'v':'clean-41','fall':w,'soft':so}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -446,8 +446,15 @@ def yn_note(text):
     if 'დიახ' in a:r+=' დიახ is two smooth syllables, დი-ახ, said as one word: a clear voiced დ, a short ი, then an open full ა that carries the word, then a distinct rough ხ that is audible to its end but not long or hissing; never დია, დიაჰ, დიაქ, დიეხ or დიყ.'
     if 'არა' in a:r+=' არა is two even syllables, ა-რა, said as one word: an open ა, one light tap of the tongue for რ, then a full open ა as clear as the first and not cut off; never არ, აა, ალა, არააა or არაჰ.'
     return r
+def num_note(text):
+    """owner request 2027-01-02: in ticket 31 the number of the answer often rose like a question (სამი, ოთხი) or was flat and robot-like."""
+    a=list(dict.fromkeys(re.findall(r'პასუხი (ერთი|ორი|სამი|ოთხი|ხუთი|ექვსი)(?![ა-ჰ])',text)))
+    if not a:return ''
+    return (' The labels '+', '.join('პასუხი '+x for x in a)+' are all announced in exactly the same way: a calm statement that names the answer. The pitch is highest on პასუხი and comes down gently on the number, and the last vowel ი of the number is the lowest point of the label. '
+            'The number never rises, never hangs in the air as in a list that goes on, never sounds like a question; this holds for every label, also for the second, the third and the very last one. '
+            'The number is still said with a living, warm, full voice, as loud as პასუხი: not flat, not monotone, not creaky, not robotic.')
 def _gem_wav(text,voice,KEY,quick):
-    GSTYLE=(GST[0] or (GSTYLE_KA if re.search('[ა-ჰ]',text) else GSTYLE_D))+' Read exactly the written text and nothing else: do not add any words, filler sounds such as ah, uh or mm, laughter, breaths, sighs or emotional expressions. Keep a neutral, even, matter-of-fact tone.'+ebs_note(text)+yn_note(text)
+    GSTYLE=(GST[0] or (GSTYLE_KA if re.search('[ა-ჰ]',text) else GSTYLE_D))+' Read exactly the written text and nothing else: do not add any words, filler sounds such as ah, uh or mm, laughter, breaths, sighs or emotional expressions. Keep a neutral, even, matter-of-fact tone.'+ebs_note(text)+yn_note(text)+num_note(text)
     import base64,time
     errs=[]
     _t0=time.time()

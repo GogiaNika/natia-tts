@@ -93,7 +93,7 @@ def health():
     try:
         import falls;so=falls.selftest()
     except Exception as e:so=str(e)[:80]
-    return {'ok':True,'v':'clean-35','fall':w,'soft':so}
+    return {'ok':True,'v':'clean-36','fall':w,'soft':so}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -392,7 +392,7 @@ async def cvoices(req:Request):
 GST=[None]
 GM=[None]
 GSTYLE_D=os.environ.get('GEM_STYLE','Natural, clear and fluent, with a calm steady pace. Read words smoothly as a whole with natural flowing rhythm; never spell out or break words into syllables.')
-GSTYLE_KA=os.environ.get('GEM_STYLE_KA','A native Georgian speaker from Tbilisi reading driving-theory exam text to a student: natural, clear Georgian at a calm, steady pace. Pronounce every consonant and every word ending fully and distinctly, especially case endings such as -ს, -ებს, -ით, -ზე, -თან and consonant clusters; never drop, swap or soften a sound. Take special care with these six Georgian consonants, exactly as a native speaker says them, naturally and without exaggeration: ძ = voiced dz (never ზ or ც); წ = ejective ts with no puff of air (never ც); ჭ = ejective ch with no puff of air (never ჩ), for example in საჭე, საჭის, საჭესთან; შ = full, clear sh (never ს); ხ = rough back-of-the-throat kh (never ჰ or ქ), clearly audible also at the very end of a word: დიახ ends with a full, distinct ხ; ყ = ejective deep in the throat, further back than კ (never კ, ქ or ხ). Read words smoothly as a whole; never spell out or break words into syllables. Every sentence, every answer number and every answer is a finished plain statement of fact: the voice relaxes slightly on the last syllable. Inside each sentence the pitch glides gently and steadily downward from the first word to the last; no single word is emphasised with a jump or a high peak in pitch, above all not the last three words. Keep one even, calm tone from the first sentence to the last: the same pitch level, loudness and pace for every sentence. Start each new sentence at the same moderate pitch as the one before it, never with a sudden high or energetic start, and never drop very low at the end. The voice stays clear, full and warm all the time, also at the end of a sentence and on every answer number (პასუხი ერთი, პასუხი ორი, პასუხი სამი): no vocal fry, no creaky, rough, flat or robot-like low voice; the end only relaxes softly and still falls. After each sentence make a clear pause, then say each answer number, a very short pause, and the answer, also with falling pitch. Keep the same voice, volume and pace from the first word to the last, and stop cleanly right after the last word.')   # owner request 2026-12-28
+GSTYLE_KA=os.environ.get('GEM_STYLE_KA','A native Georgian speaker from Tbilisi reading driving-theory exam text to a student: natural, clear Georgian at a calm, steady pace. Pronounce every consonant and every word ending fully and distinctly, especially case endings such as -ს, -ებს, -ით, -ზე, -თან and consonant clusters; never drop, swap or soften a sound. Take special care with these six Georgian consonants, exactly as a native speaker says them, naturally and without exaggeration: ძ = voiced dz (never ზ or ც); წ = ejective ts with no puff of air (never ც); ჭ = ejective ch with no puff of air (never ჩ), for example in საჭე, საჭის, საჭესთან; შ = full, clear sh (never ს); ხ = rough back-of-the-throat kh (never ჰ or ქ), clearly audible also at the very end of a word: დიახ ends with a full, distinct ხ; ყ = ejective deep in the throat, further back than კ (never კ, ქ or ხ). Read words smoothly as a whole; never spell out or break words into syllables. Every sentence, every answer number and every answer is a finished plain statement of fact: the pitch relaxes slightly on the last syllable, but that syllable stays as loud, as long and as clearly articulated as the others. Inside each sentence the pitch glides gently and steadily downward from the first word to the last; no single word is emphasised with a jump or a high peak in pitch, above all not the last three words. Keep one even, calm tone from the first sentence to the last: the same pitch level, loudness and pace for every sentence. Start each new sentence at the same moderate pitch as the one before it, never with a sudden high or energetic start, and never drop very low at the end. The voice stays clear, full and warm all the time, also at the end of a sentence and on every answer number (პასუხი ერთი, პასუხი ორი, პასუხი სამი): no vocal fry, no creaky, rough, flat or robot-like low voice; the end only relaxes softly and still falls. After each sentence make a clear pause, then say each answer number, a very short pause, and the answer, also with falling pitch. Keep the same voice, volume and pace from the first word to the last, and stop cleanly right after the last word.')   # owner request 2026-12-28
 GTTS_MODELS=[os.environ.get('GEM_TTS_MODEL') or 'gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts','gemini-3.1-flash-tts-preview']
 GKMODE=['auto'];GKUSED=['']
 def _gerr(e):
@@ -429,8 +429,17 @@ def gem_wav(text,voice='Kore',fr=False):
     w=_gem_wav(text,voice,GKEY,False);GKUSED[0]='paid';return _as_wav(w)
 GT=[]
 MCD={}
+def ebs_note(text):
+    """owner request 2027-01-01: Gemini swallows or blurs the ending -ებს (also -ობს, -აბს, -იბს). The words of THIS text are named, so the order is concrete."""
+    w=[]
+    for x in re.findall(r'[ა-ჰ]+(?:-[ა-ჰ]+)*',text):
+        if re.search(r'[აეიოუ]ბს$',x) and x not in w:w.append(x)
+    if not w:return ''
+    return (' Most important for this text: words ending in -ებს (or -ობს, -აბს, -იბს) keep the whole ending. Say it as one smooth, natural syllable with all three sounds audible: a full open vowel ე, then a real voiced ბ with the lips closing, then a clear ს. '
+            'The ending has the same loudness and length as the rest of the word; it is never swallowed, whispered, devoiced or cut short, never turned into -ეს, -ევს, -ეფს, -ერს or -ემს, never followed by an extra vowel, and never split off or exaggerated. '
+            'This matters most when the word is the last one before a pause: only the pitch falls there, the loudness does not. Words of this kind here: '+', '.join(w[:24])+'.')
 def _gem_wav(text,voice,KEY,quick):
-    GSTYLE=(GST[0] or (GSTYLE_KA if re.search('[ა-ჰ]',text) else GSTYLE_D))+' Read exactly the written text and nothing else: do not add any words, filler sounds such as ah, uh or mm, laughter, breaths, sighs or emotional expressions. Keep a neutral, even, matter-of-fact tone.'
+    GSTYLE=(GST[0] or (GSTYLE_KA if re.search('[ა-ჰ]',text) else GSTYLE_D))+' Read exactly the written text and nothing else: do not add any words, filler sounds such as ah, uh or mm, laughter, breaths, sighs or emotional expressions. Keep a neutral, even, matter-of-fact tone.'+ebs_note(text)
     import base64,time
     errs=[]
     _t0=time.time()

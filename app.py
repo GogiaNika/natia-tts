@@ -93,7 +93,7 @@ def health():
     try:
         import falls;so=falls.selftest()
     except Exception as e:so=str(e)[:80]
-    return {'ok':True,'v':'clean-38','fall':w,'soft':so}
+    return {'ok':True,'v':'clean-39','fall':w,'soft':so}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -438,8 +438,16 @@ def ebs_note(text):
     return (' Most important for this text: words ending in -ებს (or -ობს, -აბს, -იბს) keep the whole ending. Say it as one smooth, natural syllable with all three sounds audible: a full open vowel ე, then a real voiced ბ with the lips closing, then a clear ს. '
             'The ending has the same loudness and length as the rest of the word; it is never swallowed, whispered, devoiced or cut short, never turned into -ეს, -ევს, -ეფს, -ერს or -ემს, never followed by an extra vowel, and never split off or exaggerated. '
             'This matters most when the word is the last one before a pause: only the pitch falls there, the loudness does not. Words of this kind here: '+', '.join(w[:24])+'.')
+def yn_note(text):
+    """owner request 2027-01-01: the short answers დიახ and არა must be said well. Only when the text really has them as answers."""
+    a=set(re.findall(r'(?:^|[,.:;!\n])\s*(დიახ|არა)(?=\s*(?:[.,:;!\n]|$))',text))
+    if not a:return ''
+    r=' The one-word answers in this text are complete, calm statements: each gets its full natural length, the same loudness and warmth as the sentences around it, and a soft falling pitch; never rushed, clipped, whispered, drawled, sung, emphasised, surprised or asking. They begin cleanly, with no click, breath or hard glottal knock before them, and sound the same every time.'
+    if 'დიახ' in a:r+=' დიახ is two smooth syllables, დი-ახ, said as one word: a clear voiced დ, a short ი, then an open full ა that carries the word, then a distinct rough ხ that is audible to its end but not long or hissing; never დია, დიაჰ, დიაქ, დიეხ or დიყ.'
+    if 'არა' in a:r+=' არა is two even syllables, ა-რა, said as one word: an open ა, one light tap of the tongue for რ, then a full open ა as clear as the first and not cut off; never არ, აა, ალა, არააა or არაჰ.'
+    return r
 def _gem_wav(text,voice,KEY,quick):
-    GSTYLE=(GST[0] or (GSTYLE_KA if re.search('[ა-ჰ]',text) else GSTYLE_D))+' Read exactly the written text and nothing else: do not add any words, filler sounds such as ah, uh or mm, laughter, breaths, sighs or emotional expressions. Keep a neutral, even, matter-of-fact tone.'+ebs_note(text)
+    GSTYLE=(GST[0] or (GSTYLE_KA if re.search('[ა-ჰ]',text) else GSTYLE_D))+' Read exactly the written text and nothing else: do not add any words, filler sounds such as ah, uh or mm, laughter, breaths, sighs or emotional expressions. Keep a neutral, even, matter-of-fact tone.'+ebs_note(text)+yn_note(text)
     import base64,time
     errs=[]
     _t0=time.time()

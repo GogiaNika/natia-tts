@@ -11,6 +11,21 @@ def _feat(x):
         if s<0 or s+w+l1>=len(d):continue
         a=d[s:s+w];c=np.correlate(d[s:s+w+l1],a,'valid')[l0:];cs=np.concatenate([[0],np.cumsum(d[s:s+w+l1]**2)]);e=(cs[w:]-cs[:-w])[l0:];v[f]=(c/np.sqrt(e*(a@a)+1e-12)).max()
     return db,v,n
+def _glued(x,db,v,ref,n):
+    """breath that follows a hissing consonant without a pause (31·20 „გამაფრთხილებს, თუ“): long, never voiced, duller than ს and separated from it by a dip"""
+    N=512;w=np.hanning(N);f=np.fft.rfftfreq(N,1/SR);hi=f>4200;q=np.ones(n);R=[]
+    for i in np.flatnonzero((v<.62)&(db>ref-48)&(db<ref-13)):
+        a=i*H+H//2-N//2
+        if a<0 or a+N>len(x):continue
+        p=np.abs(np.fft.rfft(x[a:a+N]*w))**2;q[i]=p[hi].sum()/(p[f>300].sum()+1e-15)
+    ok=(q<.42)&(v<.62)&(db>ref-48)&(db<ref-13);i=0
+    while i<n:
+        if not ok[i]:i+=1;continue
+        j=i
+        while j<n and (ok[j] or ok[j:j+3].sum()>=2):j+=1
+        if j-i>=28:R.append((i,j))      # 140 ms: no consonant is that long
+        i=j
+    return R
 def find(x,W=None):
     """-> list of dict(a,b seconds, t 'click'|'air', sure bool)"""
     db,v,n=_feat(x);ref=np.percentile(db,92);th=max(-66,ref-56);on=db>th;I=[];i=0;R=[]
@@ -63,8 +78,12 @@ def find(x,W=None):
             w=prv(k*T) or prv(j*T);s=k+5
             while s<j and db[s:j].max()>ref-32:s+=1          # the vowel itself dies away first
             if j-s>=10 and tail(w):add(s,j,'air',True)
+    for i,j in _glued(x,db,v,ref,n):
+        m=(i+j)/2*T;w=min((q for q in W if q[0]<i*T-.05),key=lambda q:abs(q[1]-i*T),default=None)      # only after a word that ends in ს ც წ ზ: ხ and შ are long by nature
+        if not w or abs(w[1]-m)>.3 or w[3][-1:] not in tuple('სცწზ') or any(q[0]+.05<m<q[1]-.16 for q in W):continue
+        if not any(r['a']<j*T and r['b']>i*T for r in R):R.append(dict(a=round(i*T,3),b=round(j*T,3),t='air',sure=False,db=round(float(db[i:j].max()-ref),1),g=1))
     # loud pieces are consonants, not noise: do not bother the owner with them
-    return sorted([r for r in R if r['sure'] or -46<r['db']<-20 and r['b']-r['a']<.3],key=lambda r:r['a'])
+    return sorted([r for r in R if r['sure'] or r.get('g') or -46<r['db']<-20 and r['b']-r['a']<.3],key=lambda r:r['a'])
 def clean(x,W=None,flip=()):
     """silences what is sure; flip = numbers the owner switched by hand"""
     F=find(x,W);g=np.ones(len(x));n=len(x)

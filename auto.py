@@ -75,7 +75,7 @@ def handle(b,ops,quick):
     import vedit,base64
     x=vedit.dec(b)
     if quick=='pk':return dict(dur=round(len(x)/SR,3),pk=vedit.peaks(x))
-    y,F,w=run(x,(ops[0] if ops else {}).get('w'))
+    y,F,w=(ask if quick=='ask' else run)(x,(ops[0] if ops else {}).get('w'))
     return dict(found=[{**q,'a':float(q['a']),'b':float(q['b'])} for q in F],warn=w,dur=round(len(y)/SR,3),aud=base64.b64encode(vedit.enc(y)).decode() if F else '')
 
 def gen(arr,sr,kinds,texts):
@@ -96,3 +96,39 @@ def gen(arr,sr,kinds,texts):
         if not up(r) or doubled(y,a,b,C):continue
         y,ok=_lower(y,a,b,[a,b,'','',w,s]);(log if ok else left).append('tone '+w)
     return (np.clip(y,-1,.99997)*32768).round().astype(np.int16),log+['LEFT '+t for t in left]
+
+def ask(x,W):
+    """owner request 2027-01-02, "❓ კითხვითი ხმები": finds sentences, answers and numbers that end like a question and lowers only that last syllable.
+    W = [start, end, '', last letters, number word or '', 'q'|'s'|'l'|'o' when the word closes a line, else '', whole word]. Nothing is generated, the length stays."""
+    import falls
+    W=[w for w in (W or []) if len(w)>=7][:400];a=np.clip(np.round(x*32768),-32767,32767).astype(np.int16);F=[];warn=[];st=0.;touched=False;C0=contour(x)
+    for i,w in enumerate(W):
+        if not w[5]:continue
+        s0=st;st=float(W[i+1][0]) if i+1<len(W) else 0
+        if w[5]=='l':continue
+        s,e=edges(a/32768,float(w[0]),float(w[1]));s=min(s0,e-.4);nm=str(w[6])[:24]
+        if i+1<len(W):e=min(e,max(float(w[1])-.1,st-.03))
+        k='a' if w[5]=='o' else 'q';p=falls.probe(a,SR,max(0,s),e)
+        if p is None or not (falls.rising(p,k) or (k=='a' and p['cov']>.5 and p['jump']>4 and p['end']>3.5)):continue
+        hi=max(p['jump'],p['end']);ok=None;t0=p['i0']/SR+p['k']*.005;t1=p['i0']/SR+p['c']*.005
+        v0=C0[1][(C0[0]>=t0-.3)&(C0[0]<=t0-.02)&(C0[1]>0)];v1=C0[1][(C0[0]>=t1-.07)&(C0[0]<=t1)&(C0[1]>0)]      # a second meter must agree
+        if len(v0) and len(v1)>=4 and 12*np.log2(np.median(v1)/np.median(v0))<2.5:continue
+        for d in(3.,5.):
+            try:b=falls.soften(a,SR,p,k,d)
+            except Exception as ex:print('ASK',ex,flush=True);b=None
+            if b is None:continue
+            q=falls.probe(b,SR,max(0,s),e)
+            if q is None or not (falls.rising(q,k) or (k=='a' and q['cov']>.5 and q['jump']>4 and q['end']>3.5)):ok=b;break
+        if ok is None:
+            if len(warn)<4:warn.append('კითხვასავით მთავრდება „'+nm+'“')
+            continue
+        a=ok;touched=True;F.append(dict(a=t0,b=t1,t='tone',n=nm,off=True,db=round(float(hi),1)))
+    y=a.astype(np.float64)/32768 if touched else x;C=contour(y)
+    for i,w in enumerate(W):
+        if w[5]!='l' or not w[4]:continue
+        v=[float(w[0]),float(w[1]),'','',w[4],float(W[i-1][0]) if i else float(w[0])-.5];s,e=edges(y,v[0],v[1]);r=rise(y,s,e,C)
+        if not up(r) or doubled(y,s,e,C):continue
+        y,good=_lower(y,s,e,v)
+        if good:F.append(dict(a=s,b=e,t='tone',n=str(w[4])[:12],off=True,db=round(r[0],1)))
+        elif len(warn)<4:warn.append('კითხვასავით მთავრდება „პასუხი '+str(w[4])[:12]+'“')
+    F.sort(key=lambda f:f['a']);return y,F,warn

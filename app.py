@@ -93,7 +93,7 @@ def health():
     try:
         import falls;so=falls.selftest()
     except Exception as e:so=str(e)[:80]
-    return {'ok':True,'v':'clean-46','fall':w,'soft':so}
+    return {'ok':True,'v':'clean-47','fall':w,'soft':so}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -662,7 +662,14 @@ async def tts2_core(b):
     if voice.startswith('gemini'):
         try:   # no mouth clicks in the pauses, the same loudness for every voice (owner, 2026-12-30)
             import pauses
-            arr,_cl=pauses.declick(arr,SR);arr,_lg=pauses.level(arr,SR);print('CLICKS',_cl,'LEVEL',_lg,'dB',flush=True)
+            arr,_cl=pauses.declick(arr,SR)
+            if pkinds and os.environ.get('AUTOFIX','1')=='1':
+                try:
+                    import auto
+                    _t1=time.time();arr,_af=auto.gen(arr,SR,pkinds,ptexts);print('AUTOFIX',_af,round(time.time()-_t1,1),'s',flush=True)
+                    _ql=[t for t in _ql if not any(str(f).startswith('tone ') and t.rstrip('. ').endswith(f[5:]) and t.startswith('პასუხი') for f in _af)]      # repaired numbers are no longer reported
+                except Exception as e:print('AUTOFIX',e,flush=True)
+            arr,_lg=pauses.level(arr,SR);print('CLICKS',_cl,'LEVEL',_lg,'dB',flush=True)
         except Exception as e:print('LEVEL',e,flush=True)
     if pkinds:
         try:

@@ -42,6 +42,19 @@ def doubled(x,a,b,C):
         ac=lambda l:float((z[:-l]*z[l:]).sum()/np.sqrt((z[:-l]**2).sum()*(z[l:]**2).sum()+1e-12))
         d.append(max(ac(l) for l in range(2*L-3,2*L+4))-max(ac(l) for l in range(L-2,L+3)))
     return bool(d) and float(np.median(d))>.1
+def _lower(x,a,b,w):
+    """the softest lowering that is enough and does not sound like a robot"""
+    import vedit
+    was=bool(robot(x,[w]));best=None
+    for k,d in((1,0),(2,0),(3,0),(1,.12),(2,.12)):      # the softest lowering first
+        try:y=vedit.low(x,a,min(b+d,len(x)/SR-.01),k)
+        except Exception:continue
+        q=rise(y,a,b)
+        if not q or q[1]>.8 or q[0]>6.5 or (not was and robot(y,[w])):continue
+        s=max(0,q[0]-2.5)+max(0,-4.5-q[1])
+        if best is None or s<best[1]:best=(y,s)
+        if s==0:break
+    return (best[0],True) if best else (x,False)
 up=lambda r:bool(r) and (r[0]>=6 and r[1]>=3 or r[1]>=6)      # the end is far above the usual voice: also a rise when only the last syllable was marked
 def run(x,W):
     import clean,vedit
@@ -52,16 +65,8 @@ def run(x,W):
     for w in N:
         a,b=edges(x,float(w[0]),float(w[1]));r=rise(x,a,b,C)
         if not up(r) or doubled(x,a,b,C):continue
-        was=bool(robot(x,[w]));best=None
-        for k,d in((1,0),(2,0),(3,0),(1,.12),(2,.12)):      # the softest lowering first
-            try:y=vedit.low(x,a,min(b+d,len(x)/SR-.01),k)
-            except Exception:continue
-            q=rise(y,a,b)
-            if not q or q[1]>.8 or q[0]>6.5 or (not was and robot(y,[w])):continue
-            s=max(0,q[0]-2.5)+max(0,-4.5-q[1])
-            if best is None or s<best[1]:best=(y,s)
-            if s==0:break
-        if best:x=best[0];F.append(dict(a=a,b=b,t='tone',n=str(w[4])[:12],off=True,db=round(r[0],1)))
+        x,ok=_lower(x,a,b,w)
+        if ok:F.append(dict(a=a,b=b,t='tone',n=str(w[4])[:12],off=True,db=round(r[0],1)))
         else:warn.append('კითხვასავით მთავრდება „პასუხი '+str(w[4])[:12]+'“')
     warn+=[m for m in old if m not in warn and not any(f['t']=='tone' and '„პასუხი '+f['n']+'“' in m for f in F)]
     return x,F,warn[:4]
@@ -72,3 +77,22 @@ def handle(b,ops,quick):
     if quick=='pk':return dict(dur=round(len(x)/SR,3),pk=vedit.peaks(x))
     y,F,w=run(x,(ops[0] if ops else {}).get('w'))
     return dict(found=[{**q,'a':float(q['a']),'b':float(q['b'])} for q in F],warn=w,dur=round(len(y)/SR,3),aud=base64.b64encode(vedit.enc(y)).decode() if F else '')
+
+def gen(arr,sr,kinds,texts):
+    """owner request 2027-01-02: a new voice is repaired before it is sent: clicks and breaths at the edges of a sentence, and numbers that rise. Speech itself is not touched, the length stays."""
+    import re,clean
+    from falls import segs
+    S=segs(arr,sr,kinds,texts)
+    if not S:return arr,'no segs'
+    L=lambda t:re.sub('[^ა-ჰ ]','',t).strip();W=[];N=[]
+    for k,t,s,e in S:
+        g=L(t).split()
+        if not g:continue
+        s,e=float(s),float(e);m=min(.2,(e-s)/3);W+=[[s,s+m,g[0][:3],''],[e-m,e,'',g[-1][-3:]]]
+        if k=='l' and len(g)==2:N.append((s,e,g[1]))
+    x=arr.astype(np.float64)/32768;y,F=clean.clean(x,W);C=contour(y);log=[f"{f['t']}@{f['a']:.2f}" for f in F if f['off']];left=[]
+    for s,e,w in N:
+        a,b=edges(y,s+.55*(e-s),e);r=rise(y,a,b,C)
+        if not up(r) or doubled(y,a,b,C):continue
+        y,ok=_lower(y,a,b,[a,b,'','',w,s]);(log if ok else left).append('tone '+w)
+    return (np.clip(y,-1,.99997)*32768).round().astype(np.int16),log+['LEFT '+t for t in left]

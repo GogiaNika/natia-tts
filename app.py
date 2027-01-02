@@ -93,7 +93,7 @@ def health():
     try:
         import falls;so=falls.selftest()
     except Exception as e:so=str(e)[:80]
-    return {'ok':True,'v':'clean-44','fall':w,'soft':so}
+    return {'ok':True,'v':'clean-45','fall':w,'soft':so}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -445,7 +445,7 @@ def yn_note(text):
     """owner request 2027-01-01: the short answers დიახ and არა must be said well. Only when the text really has them as answers."""
     a=set(re.findall(r'(?:^|[,.:;!\n])\s*(დიახ|არა)(?=\s*(?:[.,:;!\n]|$))',text))
     if not a:return ''
-    r=' The one-word answers in this text are complete, calm statements: each gets its full natural length, the same loudness and warmth as the sentences around it, and a soft falling pitch; never rushed, clipped, whispered, drawled, sung, emphasised, surprised or asking. They begin cleanly, with no click, breath or hard glottal knock before them, and sound the same every time.'
+    r=' The one-word answers in this text are complete, calm statements: each gets its full natural length, the same loudness and warmth as the sentences around it, and an even, level tone: the pitch stays at the same middle height of the voice through the whole word and only settles slightly at the very end. დიახ and არა are said at the same pitch, the same loudness and the same pace as each other, every time they occur, as if one recording were repeated: no answer is higher, lower, brighter or more important than another, and the voice never shows which answer is right. Never a jump up, never a deep drop; never rushed, clipped, whispered, drawled, sung, emphasised, surprised or asking. They begin cleanly, with no click, breath or hard glottal knock before them, and sound the same every time.'
     if 'დიახ' in a:r+=' დიახ is two smooth syllables, დი-ახ, said as one word: a clear voiced დ, a short ი, then an open full ა that carries the word, then a distinct rough ხ that is audible to its end but not long or hissing; never დია, დიაჰ, დიაქ, დიეხ or დიყ.'
     if 'არა' in a:r+=' არა is two even syllables, ა-რა, said as one word: an open ა, one light tap of the tongue for რ, then a full open ა as clear as the first and not cut off; never არ, აა, ალა, არააა or არაჰ.'
     return r

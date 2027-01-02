@@ -10,7 +10,7 @@ def rise(x,a,b,C=None):
     """-> (half tones the end is above the lowest place inside, half tones the end is above the usual voice) or None"""
     t,f=C or contour(x);h=int(.01*SR);M=np.median(f[f>0]) if (f>0).any() else 0
     if not M:return None
-    e=b+.07;g=(t>=a)&(t<=e)&(f>0);lv=np.array([np.sqrt((x[max(0,int(q*SR)-h):int(q*SR)+h]**2).mean()) for q in t[g]])
+    e=b+.02;g=(t>=a)&(t<=e)&(f>0);lv=np.array([np.sqrt((x[max(0,int(q*SR)-h):int(q*SR)+h]**2).mean()) for q in t[g]])
     if not len(lv):return None
     v=f[g][lv>10**(-34/20)*np.percentile(np.abs(x),99.5)]
     if len(v)<12:return None
@@ -18,6 +18,17 @@ def rise(x,a,b,C=None):
 def robot(x,N):
     import check
     return [m for m in check.crackle(np.clip(np.round(x*32768),-32767,32767).astype(np.int16),SR,[('l','პასუხი '+str(w[4]),max(0,w[5]),float(w[1])+.1) for w in N]) if m.startswith('რობოტ') or len(N)>1]
+def edges(x,a,b):
+    """the number ends where the sound ends: after it there is always a pause"""
+    h=int(.01*SR);r=np.sqrt(np.add.reduceat(x[:len(x)//h*h]**2,np.arange(0,len(x)//h*h,h))/h);on=r>max(.004,.02*np.percentile(r,95));i=int(min(len(on)-1,(a+b)/2*100))
+    for _ in range(20):
+        if on[i] or i>=len(on)-1:break
+        i+=1
+    e=i;k=i
+    while k<len(on) and k-e<16 and k<i+80:
+        if on[k]:e=k
+        k+=1
+    return min(a,max(0,(e+1)*.01-.3)),(e+1)*.01
 def doubled(x,a,b,C):
     """the meter reads twice the true pitch at the end (a low, slightly rough voice): that is not a rise"""
     t,f=C;k=np.flatnonzero((t>=a)&(t<=b+.07)&(f>0))
@@ -39,7 +50,7 @@ def run(x,W):
     try:old=robot(x,N)
     except Exception as e:old=[];print('AUTO crackle',e,flush=True)
     for w in N:
-        a,b=float(w[0]),float(w[1]);r=rise(x,a,b,C)
+        a,b=edges(x,float(w[0]),float(w[1]));r=rise(x,a,b,C)
         if not up(r) or doubled(x,a,b,C):continue
         was=bool(robot(x,[w]));best=None
         for k,d in((1,0),(2,0),(3,0),(1,.12),(2,.12)):      # the softest lowering first

@@ -93,7 +93,7 @@ def health():
     try:
         import falls;so=falls.selftest()
     except Exception as e:so=str(e)[:80]
-    return {'ok':True,'v':'clean-41','fall':w,'soft':so}
+    return {'ok':True,'v':'clean-42','fall':w,'soft':so}
 
 GKEY=os.environ.get('GEMINI_KEY','')
 GMODELS=[m for m in [os.environ.get('GEMINI_MODEL'),'gemini-flash-latest','gemini-flash-lite-latest','gemini-3.7-flash','gemini-3.5-flash'] if m]
@@ -348,6 +348,9 @@ async def vedit_(req:Request):
     if not isinstance(d,str) or len(d)<100 or len(d)>8_000_000 or not isinstance(ops,list):raise HTTPException(400,'bad audio')
     try:
         import base64,vedit
+        if b.get('quick') in('pk','auto'):
+            import auto
+            return await asyncio.to_thread(auto.handle,base64.b64decode(d),ops,b['quick'])
         return await asyncio.to_thread(vedit.edit,base64.b64decode(d),ops)
     except (ValueError,KeyError,TypeError) as e:raise HTTPException(400,'vedit: '+str(e)[:120])
 def edge_mp3(text,voice,rate):

@@ -42,7 +42,7 @@ def doubled(x,a,b,C):
         ac=lambda l:float((z[:-l]*z[l:]).sum()/np.sqrt((z[:-l]**2).sum()*(z[l:]**2).sum()+1e-12))
         d.append(max(ac(l) for l in range(2*L-3,2*L+4))-max(ac(l) for l in range(L-2,L+3)))
     return bool(d) and float(np.median(d))>.1
-up=lambda r:bool(r) and r[0]>=6 and r[1]>=3
+up=lambda r:bool(r) and (r[0]>=6 and r[1]>=3 or r[1]>=6)      # the end is far above the usual voice: also a rise when only the last syllable was marked
 def run(x,W):
     import clean,vedit
     W=[w for w in (W or []) if len(w)>=4][:400]
